@@ -1,19 +1,19 @@
 import { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
-import type { PublicRoomState } from '../types/quiz.ts';
+import type { LocalGameState } from '../types/quiz.ts';
 import { soundFX } from '../utils/sound.ts';
 
 interface CountdownViewProps {
-  room: PublicRoomState;
+  game: LocalGameState;
 }
 
-export function CountdownView({ room }: CountdownViewProps) {
+export function CountdownView({ game }: CountdownViewProps) {
   const [secondsLeft, setSecondsLeft] = useState(3);
 
   useEffect(() => {
     const update = () => {
-      if (!room.countdownEndsAt) return;
-      const ms = Math.max(0, room.countdownEndsAt - Date.now());
+      if (!game.countdownEndsAt) return;
+      const ms = Math.max(0, game.countdownEndsAt - Date.now());
       const nextSec = Math.max(1, Math.ceil(ms / 1000));
       setSecondsLeft((prev) => {
         if (prev !== nextSec) {
@@ -25,14 +25,14 @@ export function CountdownView({ room }: CountdownViewProps) {
 
     soundFX.playCountdownBeep(false);
     update();
-    const timer = window.setInterval(update, 120);
+    const timer = window.setInterval(update, 100);
     return () => window.clearInterval(timer);
-  }, [room.countdownEndsAt]);
+  }, [game.countdownEndsAt]);
 
   return (
     <section className="mx-auto flex min-h-[70vh] max-w-4xl flex-col items-center justify-center px-4 py-12 text-center">
       <p className="text-sm font-semibold text-indigo-600">
-        Câu hỏi {room.currentQuestionIndex + 1} / {room.totalQuestions} · {room.difficulty}
+        Câu hỏi {game.currentQuestionIndex + 1} / {game.totalQuestions} · {game.difficulty}
       </p>
       <h2 className="font-display mt-2 text-2xl font-bold text-slate-900 sm:text-3xl">
         Sẵn sàng tăng tốc!

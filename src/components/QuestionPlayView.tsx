@@ -1,28 +1,26 @@
 import { useEffect, useRef, useState } from 'react';
-import { CheckCircle2, Clock, Flame, SkipForward, Users } from 'lucide-react';
-import type { PublicRoomState } from '../types/quiz.ts';
+import { CheckCircle2, Clock, Flame } from 'lucide-react';
+import type { LocalGameState } from '../types/quiz.ts';
 import { soundFX } from '../utils/sound.ts';
 import { OptionButton } from './OptionTile.tsx';
 
 interface QuestionPlayViewProps {
-  room: PublicRoomState;
+  game: LocalGameState;
   onSubmitAnswer: (questionIndex: number, optionIndex: number) => void;
-  onEndQuestionEarly: () => void;
 }
 
 export function QuestionPlayView({
-  room,
+  game,
   onSubmitAnswer,
-  onEndQuestionEarly,
 }: QuestionPlayViewProps) {
-  const q = room.activeQuestion;
+  const q = game.activeQuestion;
   const [remainingMs, setRemainingMs] = useState<number>(
     q ? Math.max(0, q.endsAt - Date.now()) : 0
   );
   const lastSecondTickRef = useRef<number | null>(null);
 
-  const me = room.players.find((p) => p.id === room.myPlayerId) || null;
-  const hasAnswered = room.mySelectedOption !== null;
+  const me = game.players.find((p) => p.id === game.myPlayerId) || null;
+  const hasAnswered = game.mySelectedOption !== null;
 
   useEffect(() => {
     if (!q) return;
@@ -44,9 +42,8 @@ export function QuestionPlayView({
     return () => window.clearInterval(interval);
   }, [q]);
 
-  // Keyboard shortcuts 1-4 / A-D for players
   useEffect(() => {
-    if (!q || room.isHost || hasAnswered) return;
+    if (!q || hasAnswered) return;
 
     const handleKey = (e: KeyboardEvent) => {
       const key = e.key.toLowerCase();
@@ -63,7 +60,7 @@ export function QuestionPlayView({
 
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
-  }, [q, room.isHost, hasAnswered, onSubmitAnswer]);
+  }, [q, hasAnswered, onSubmitAnswer]);
 
   if (!q) return null;
 
@@ -73,7 +70,7 @@ export function QuestionPlayView({
   const isUrgent = secondsDisplay <= 5;
 
   const handleChoose = (optIdx: 0 | 1 | 2 | 3) => {
-    if (room.isHost || hasAnswered || remainingMs <= 0) return;
+    if (hasAnswered || remainingMs <= 0) return;
     soundFX.playSelect();
     onSubmitAnswer(q.index, optIdx);
   };
@@ -93,11 +90,11 @@ export function QuestionPlayView({
           <span aria-hidden="true" className="text-slate-300">
             ·
           </span>
-          <span className="text-slate-500">{room.difficulty}</span>
+          <span className="text-slate-500">{game.difficulty}</span>
         </div>
 
         <div className="flex items-center gap-5">
-          {!room.isHost && me && (
+          {me && (
             <div className="flex items-center gap-4 text-sm">
               {me.streak >= 2 && (
                 <span className="inline-flex items-center gap-1 font-semibold text-amber-600">
@@ -110,13 +107,6 @@ export function QuestionPlayView({
               </span>
             </div>
           )}
-
-          <div className="flex items-center gap-2 text-xs font-semibold text-slate-600">
-            <Users className="h-4 w-4 text-slate-400" />
-            <span className="font-mono-num">
-              {room.answeredCount}/{room.totalPlayers} đã trả lời
-            </span>
-          </div>
 
           <div
             className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-mono-num text-base font-bold ${
@@ -155,14 +145,14 @@ export function QuestionPlayView({
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         {q.options.map((opt, idx) => {
           const optIndex = idx as 0 | 1 | 2 | 3;
-          const isSelected = room.mySelectedOption === optIndex;
+          const isSelected = game.mySelectedOption === optIndex;
           return (
             <OptionButton
               key={optIndex}
               index={optIndex}
               label={opt}
               selected={isSelected}
-              disabled={room.isHost || hasAnswered || remainingMs <= 0}
+              disabled={hasAnswered || remainingMs <= 0}
               onClick={() => handleChoose(optIndex)}
               rightSlot={
                 isSelected ? (
@@ -174,33 +164,16 @@ export function QuestionPlayView({
         })}
       </div>
 
-      {/* Footer status / Host early end control */}
-      <div className="mt-6 flex flex-wrap items-center justify-between gap-4">
-        {room.isHost ? (
-          <>
-            <p className="text-sm text-slate-600">
-              Bạn đang ở chế độ <strong>Chủ phòng</strong>. Câu hỏi tự động kết thúc khi hết giờ
-              hoặc khi tất cả học viên đã chọn đáp án.
-            </p>
-            <button
-              type="button"
-              onClick={onEndQuestionEarly}
-              className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-800 hover:bg-slate-50"
-            >
-              <SkipForward className="h-4 w-4" />
-              <span>Kết thúc câu hỏi ngay</span>
-            </button>
-          </>
-        ) : hasAnswered ? (
-          <div className="mx-auto flex items-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50 px-5 py-3 text-sm font-semibold text-indigo-800">
+      <div className="mt-6 text-center">
+        {hasAnswered ? (
+          <div className="inline-flex items-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50 px-5 py-3 text-sm font-semibold text-indigo-800">
             <CheckCircle2 className="h-5 w-5 text-indigo-600" />
             <span>
-              Đã khóa đáp án {['A', 'B', 'C', 'D'][room.mySelectedOption ?? 0]} — Đang chờ hết giờ
-              hoặc các học viên khác hoàn thành...
+              Đã chọn đáp án {['A', 'B', 'C', 'D'][game.mySelectedOption ?? 0]} — Đang chấm điểm...
             </span>
           </div>
         ) : (
-          <p className="mx-auto text-xs text-slate-500">
+          <p className="text-xs text-slate-500">
             Mẹo nhanh: Bạn có thể nhấn phím A, B, C, D hoặc 1, 2, 3, 4 để chọn đáp án tức thì.
           </p>
         )}

@@ -8,31 +8,31 @@ import {
   XCircle,
 } from 'lucide-react';
 import { motion } from 'motion/react';
-import type { PublicRoomState } from '../types/quiz.ts';
+import type { LocalGameState } from '../types/quiz.ts';
 import { soundFX } from '../utils/sound.ts';
 import { OPTION_META } from './OptionTile.tsx';
 
 interface QuestionResultViewProps {
-  room: PublicRoomState;
+  game: LocalGameState;
   onNextQuestion: () => void;
 }
 
 export function QuestionResultView({
-  room,
+  game,
   onNextQuestion,
 }: QuestionResultViewProps) {
-  const res = room.questionResult;
-  const me = room.players.find((p) => p.id === room.myPlayerId) || null;
+  const res = game.questionResult;
+  const me = game.players.find((p) => p.id === game.myPlayerId) || null;
 
   useEffect(() => {
-    if (!room.isHost && me) {
+    if (me) {
       if (me.lastCorrect) {
         soundFX.playCorrect();
       } else {
         soundFX.playWrong();
       }
     }
-  }, [room.isHost, res?.index, me?.lastCorrect]);
+  }, [res?.index, me?.lastCorrect]);
 
   if (!res) return null;
 
@@ -41,8 +41,8 @@ export function QuestionResultView({
 
   return (
     <section className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
-      {/* Personal Feedback Banner for Students */}
-      {!room.isHost && me && (
+      {/* Personal Feedback Banner */}
+      {me && (
         <motion.div
           initial={{ opacity: 0, y: -8 }}
           animate={{ opacity: 1, y: 0 }}
@@ -77,7 +77,7 @@ export function QuestionResultView({
             <div>
               <span className="block text-xs opacity-75">Thứ hạng hiện tại</span>
               <span className="font-mono-num text-lg font-bold">
-                Hạng #{me.rank} / {room.players.length}
+                Hạng #{me.rank} / {game.players.length}
               </span>
             </div>
             <div>
@@ -110,6 +110,7 @@ export function QuestionResultView({
               {res.options.map((opt, idx) => {
                 const count = res.optionCounts[idx];
                 const isCorrect = idx === res.correctIndex;
+                const isMyChoice = game.mySelectedOption === idx;
                 const pct =
                   res.totalAnswered > 0
                     ? Math.round((count / res.totalAnswered) * 100)
@@ -123,7 +124,9 @@ export function QuestionResultView({
                     className={`rounded-xl border p-3.5 ${
                       isCorrect
                         ? 'border-emerald-400 bg-emerald-50/60'
-                        : 'border-slate-200 bg-slate-50/40'
+                        : isMyChoice
+                          ? 'border-rose-300 bg-rose-50/50'
+                          : 'border-slate-200 bg-slate-50/40'
                     }`}
                   >
                     <div className="mb-1.5 flex items-center justify-between gap-3">
@@ -142,9 +145,14 @@ export function QuestionResultView({
                             Đáp án đúng
                           </span>
                         )}
+                        {isMyChoice && !isCorrect && (
+                          <span className="text-xs font-semibold text-rose-700 shrink-0">
+                            (Bạn đã chọn)
+                          </span>
+                        )}
                       </div>
                       <span className="font-mono-num text-xs font-bold text-slate-700 shrink-0">
-                        {count} người ({pct}%)
+                        {pct}%
                       </span>
                     </div>
                     <div className="h-2 w-full overflow-hidden rounded-full bg-slate-200">
@@ -172,7 +180,7 @@ export function QuestionResultView({
           </div>
         </div>
 
-        {/* Right: Live Leaderboard ("Bảng Xếp Hạng Trực Tiếp") */}
+        {/* Right: Live Leaderboard + Next Button */}
         <div className="space-y-4 lg:col-span-5">
           <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
             <div className="mb-4 flex items-center justify-between border-b border-slate-100 pb-3">
@@ -183,13 +191,13 @@ export function QuestionResultView({
                 </h3>
               </div>
               <span className="text-xs font-medium text-slate-500 tabular-nums">
-                Top {Math.min(8, room.players.length)} / {room.players.length}
+                {game.players.length} học viên
               </span>
             </div>
 
             <div className="space-y-2.5">
-              {room.players.slice(0, 8).map((p) => {
-                const isMe = p.id === room.myPlayerId;
+              {game.players.map((p) => {
+                const isMe = p.isCurrentPlayer;
                 return (
                   <motion.div
                     layout
@@ -254,30 +262,23 @@ export function QuestionResultView({
               })}
             </div>
 
-            {room.isHost ? (
-              <button
-                type="button"
-                onClick={onNextQuestion}
-                className="mt-6 flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-3.5 text-base font-bold text-white shadow-sm hover:bg-indigo-700 transition-colors"
-              >
-                {isLastQuestion ? (
-                  <>
-                    <Award className="h-5 w-5" />
-                    <span>Xem Kết Quả Chung Cuộc &amp; Báo Cáo</span>
-                  </>
-                ) : (
-                  <>
-                    <span>Câu Tiếp Theo ({res.index + 2}/{res.total})</span>
-                    <ArrowRight className="h-5 w-5" />
-                  </>
-                )}
-              </button>
-            ) : (
-              <p className="mt-5 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-center text-xs font-medium text-slate-600">
-                Đang chờ chủ phòng chuyển sang{' '}
-                {isLastQuestion ? 'bảng tổng kết chung cuộc...' : 'câu hỏi tiếp theo...'}
-              </p>
-            )}
+            <button
+              type="button"
+              onClick={onNextQuestion}
+              className="mt-6 flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-3.5 text-base font-bold text-white shadow-sm hover:bg-indigo-700 transition-colors"
+            >
+              {isLastQuestion ? (
+                <>
+                  <Award className="h-5 w-5" />
+                  <span>Xem Kết Quả Chung Cuộc &amp; Báo Cáo</span>
+                </>
+              ) : (
+                <>
+                  <span>Câu Tiếp Theo ({res.index + 2}/{res.total})</span>
+                  <ArrowRight className="h-5 w-5" />
+                </>
+              )}
+            </button>
           </div>
         </div>
       </div>

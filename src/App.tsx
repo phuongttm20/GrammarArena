@@ -1,40 +1,29 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { CountdownView } from './components/CountdownView.tsx';
 import { FinalReportView } from './components/FinalReportView.tsx';
 import { HomeView } from './components/HomeView.tsx';
-import { LobbyView } from './components/LobbyView.tsx';
 import { Navbar } from './components/Navbar.tsx';
 import { QuestionPlayView } from './components/QuestionPlayView.tsx';
 import { QuestionResultView } from './components/QuestionResultView.tsx';
-import { useQuizSocket } from './hooks/useQuizSocket.ts';
+import { useLocalQuizGame } from './hooks/useLocalQuizGame.ts';
 import { soundFX } from './utils/sound.ts';
 
 export default function App() {
   const {
-    connected,
-    roomState,
-    openRooms,
-    errorMsg,
-    busy,
-    enterHostRoom,
-    joinRoom,
-    startGame,
+    gameState,
+    history,
+    startQuiz,
     submitAnswer,
-    endQuestionEarly,
     nextQuestion,
-    restartLobby,
-    leaveRoom,
-    clearError,
-  } = useQuizSocket();
+    exitGame,
+    resetHistory,
+  } = useLocalQuizGame();
 
   const [muted, setMuted] = useState(false);
-
-  const initialPin = useMemo(() => {
-    if (typeof window === 'undefined') return '';
-    const params = new URLSearchParams(window.location.search);
-    const p = params.get('pin') || '';
-    return p.replace(/[^0-9]/g, '').slice(0, 6);
-  }, []);
+  const [lastPlayer, setLastPlayer] = useState<{ name: string; avatar: string }>({
+    name: 'Học viên',
+    avatar: '🎓',
+  });
 
   const handleToggleMute = () => {
     setMuted((prev) => {
@@ -42,6 +31,11 @@ export default function App() {
       soundFX.muted = next;
       return next;
     });
+  };
+
+  const handleStartQuiz = (quizId: string, playerName: string, avatar: string) => {
+    setLastPlayer({ name: playerName, avatar });
+    startQuiz(quizId, playerName, avatar);
   };
 
   const handleNavigateSection = (sectionId: string) => {
@@ -58,65 +52,51 @@ export default function App() {
   return (
     <div className="min-h-screen bg-[#F6F8FC] text-slate-900 flex flex-col">
       <Navbar
-        inRoom={Boolean(roomState)}
+        inGame={Boolean(gameState)}
         muted={muted}
         onToggleMute={handleToggleMute}
-        onLeaveRoomClick={leaveRoom}
+        onExitGameClick={exitGame}
         onNavigateSection={handleNavigateSection}
       />
 
-      {!connected && (
-        <div className="border-b border-amber-200 bg-amber-50 px-4 py-2 text-center text-xs font-medium text-amber-800">
-          Đang kết nối lại tới máy chủ trò chơi...
-        </div>
-      )}
-
       <div className="flex-1">
-        {!roomState && (
+        {!gameState && (
           <HomeView
-            openRooms={openRooms}
-            initialPin={initialPin}
-            busy={busy}
-            errorMsg={errorMsg}
-            onJoinRoom={joinRoom}
-            onEnterHostRoom={(pin) => enterHostRoom(pin)}
-            onClearError={clearError}
+            history={history}
+            onStartQuiz={handleStartQuiz}
+            onResetHistory={resetHistory}
           />
         )}
 
-        {roomState?.phase === 'LOBBY' && (
-          <LobbyView
-            room={roomState}
-            errorMsg={errorMsg}
-            onStartGame={startGame}
-          />
-        )}
+        {gameState?.phase === 'COUNTDOWN' && <CountdownView game={gameState} />}
 
-        {roomState?.phase === 'COUNTDOWN' && <CountdownView room={roomState} />}
-
-        {roomState?.phase === 'QUESTION' && (
+        {gameState?.phase === 'QUESTION' && (
           <QuestionPlayView
-            room={roomState}
+            game={gameState}
             onSubmitAnswer={submitAnswer}
-            onEndQuestionEarly={endQuestionEarly}
           />
         )}
 
-        {roomState?.phase === 'QUESTION_RESULT' && (
-          <QuestionResultView room={roomState} onNextQuestion={nextQuestion} />
+        {gameState?.phase === 'QUESTION_RESULT' && (
+          <QuestionResultView
+            game={gameState}
+            onNextQuestion={nextQuestion}
+          />
         )}
 
-        {roomState?.phase === 'FINAL_REPORT' && (
+        {gameState?.phase === 'FINAL_REPORT' && (
           <FinalReportView
-            room={roomState}
-            onRestartLobby={restartLobby}
-            onLeaveRoom={leaveRoom}
+            game={gameState}
+            onPlayQuiz={(quizId) =>
+              startQuiz(quizId, lastPlayer.name, lastPlayer.avatar)
+            }
+            onExitGame={exitGame}
           />
         )}
       </div>
 
       <footer className="border-t border-slate-200/80 bg-white py-6 text-center text-xs text-slate-500">
-        GrammarArena · Hệ thống trắc nghiệm ngữ pháp &amp; từ vựng tiếng Anh trực tiếp
+        GrammarArena · Trắc nghiệm ngữ pháp &amp; từ vựng tiếng Anh
       </footer>
     </div>
   );

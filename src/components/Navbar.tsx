@@ -1,18 +1,18 @@
 import { Volume2, VolumeX } from 'lucide-react';
 
 interface NavbarProps {
-  inRoom: boolean;
+  inGame: boolean;
   muted: boolean;
   onToggleMute: () => void;
-  onLeaveRoomClick: () => void;
+  onExitGameClick: () => void;
   onNavigateSection: (sectionId: string) => void;
 }
 
 export function Navbar({
-  inRoom,
+  inGame,
   muted,
   onToggleMute,
-  onLeaveRoomClick,
+  onExitGameClick,
   onNavigateSection,
 }: NavbarProps) {
   return (
@@ -21,14 +21,14 @@ export function Navbar({
         {/* Zone 1: Single-line brand wordmark */}
         <button
           type="button"
-          onClick={() => (inRoom ? onLeaveRoomClick() : onNavigateSection('top'))}
+          onClick={() => (inGame ? onExitGameClick() : onNavigateSection('top'))}
           className="font-display cursor-pointer text-xl font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-indigo-600"
         >
           GrammarArena
         </button>
 
         {/* Zone 2: 4 single-line text nav links */}
-        {!inRoom ? (
+        {!inGame ? (
           <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-slate-600">
             <button
               type="button"
@@ -42,7 +42,7 @@ export function Navbar({
               onClick={() => onNavigateSection('quizzes')}
               className="cursor-pointer hover:text-slate-900 hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
             >
-              3 phòng có sẵn
+              3 bài kiểm tra
             </button>
             <button
               type="button"
@@ -75,21 +75,21 @@ export function Navbar({
 
         {/* Zone 3: 1 primary action */}
         <div className="flex items-center gap-3 shrink-0">
-          {!inRoom ? (
+          {!inGame ? (
             <button
               type="button"
               onClick={() => onNavigateSection('quick-play')}
               className="cursor-pointer rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-700 active:scale-[0.98] transition-all whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
             >
-              Vào chơi ngay
+              Chơi ngay
             </button>
           ) : (
             <button
               type="button"
-              onClick={onLeaveRoomClick}
+              onClick={onExitGameClick}
               className="cursor-pointer rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 active:scale-[0.98] transition-all whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
             >
-              Rời phòng
+              Thoát bài thi
             </button>
           )}
         </div>

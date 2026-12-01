@@ -33,33 +33,13 @@ export interface QuizDefinition {
   questions: QuizQuestion[];
 }
 
-export interface QuizSummary {
-  id: string;
-  levelNumber: 1 | 2 | 3;
-  difficulty: QuizDifficulty;
-  title: string;
-  subtitle: string;
-  description: string;
-  imageUrl: string;
-  topicsSummary: GrammarTopic[];
-  questionCount: number;
-  defaultTimeSec: number;
-  sampleQuestions: Array<{
-    id: string;
-    question: string;
-    topic: GrammarTopic;
-    options: [string, string, string, string];
-  }>;
-}
-
-export type RoomPhase =
-  | 'LOBBY'
+export type GamePhase =
   | 'COUNTDOWN'
   | 'QUESTION'
   | 'QUESTION_RESULT'
   | 'FINAL_REPORT';
 
-export interface PublicPlayer {
+export interface RankedPlayer {
   id: string;
   name: string;
   avatar: string;
@@ -67,12 +47,12 @@ export interface PublicPlayer {
   streak: number;
   bestStreak: number;
   correctCount: number;
-  answeredCurrent: boolean;
   lastPointsDelta: number;
   lastCorrect: boolean | null;
-  connected: boolean;
   rank: number;
   avgResponseMs: number;
+  isCurrentPlayer: boolean;
+  isBenchmark?: boolean;
 }
 
 export interface ActiveQuestionPayload {
@@ -99,17 +79,6 @@ export interface QuestionResultPayload {
   totalAnswered: number;
 }
 
-export interface PlayerAnswerRecord {
-  questionIndex: number;
-  questionId: string;
-  topic: GrammarTopic;
-  selectedIndex: number | null;
-  correctIndex: number;
-  isCorrect: boolean;
-  pointsEarned: number;
-  responseMs: number | null;
-}
-
 export interface TopicStat {
   topic: GrammarTopic;
   totalAttempts: number;
@@ -127,8 +96,9 @@ export interface QuestionBreakdownItem {
   optionCounts: [number, number, number, number];
   classAccuracyPercent: number;
   mySelectedIndex: number | null;
-  myIsCorrect: boolean | null;
+  myIsCorrect: boolean;
   myPointsEarned: number;
+  myResponseMs: number | null;
 }
 
 export interface FinalReportPayload {
@@ -137,60 +107,38 @@ export interface FinalReportPayload {
   difficulty: QuizDifficulty;
   completedAt: number;
   totalQuestions: number;
-  rankings: PublicPlayer[];
-  topicStats: TopicStat[];
-  myTopicStats: TopicStat[] | null;
+  rankings: RankedPlayer[];
+  myTopicStats: TopicStat[];
   questionBreakdown: QuestionBreakdownItem[];
 }
 
-export interface PublicRoomState {
-  pin: string;
+export interface LocalGameState {
   quizId: string;
   quizTitle: string;
   difficulty: QuizDifficulty;
-  hostName: string;
-  phase: RoomPhase;
+  phase: GamePhase;
   currentQuestionIndex: number;
   totalQuestions: number;
   countdownEndsAt: number | null;
-  players: PublicPlayer[];
-  answeredCount: number;
-  totalPlayers: number;
+  players: RankedPlayer[];
   activeQuestion: ActiveQuestionPayload | null;
   questionResult: QuestionResultPayload | null;
   finalReport: FinalReportPayload | null;
-  myPlayerId: string | null;
+  myPlayerId: string;
   mySelectedOption: number | null;
-  isHost: boolean;
 }
 
-export interface OpenRoomInfo {
-  pin: string;
-  levelNumber: 1 | 2 | 3;
-  quizId: string;
-  quizTitle: string;
-  difficulty: QuizDifficulty;
-  hostName: string;
-  phase: RoomPhase;
-  playerCount: number;
-  hostConnected: boolean;
-  createdAt: number;
-}
-
-export interface HistoricalMatchRecord {
+export interface SavedLeaderboardEntry {
   id: string;
-  pin: string;
   quizId: string;
   quizTitle: string;
   difficulty: QuizDifficulty;
+  name: string;
+  avatar: string;
+  score: number;
+  correctCount: number;
+  totalQuestions: number;
+  bestStreak: number;
+  avgResponseMs: number;
   completedAt: number;
-  playerCount: number;
-  topPlayers: Array<{
-    name: string;
-    avatar: string;
-    score: number;
-    correctCount: number;
-    totalQuestions: number;
-    rank: number;
-  }>;
 }

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
+  ArrowRight,
   BarChart3,
   CheckCircle2,
   Download,
@@ -8,22 +9,23 @@ import {
   Trophy,
   XCircle,
 } from 'lucide-react';
-import type { PublicRoomState } from '../types/quiz.ts';
+import { QUIZZES } from '../data/quizzes.ts';
+import type { LocalGameState } from '../types/quiz.ts';
 import { soundFX } from '../utils/sound.ts';
 import { OPTION_META } from './OptionTile.tsx';
 
 interface FinalReportViewProps {
-  room: PublicRoomState;
-  onRestartLobby: (quizId?: string) => void;
-  onLeaveRoom: () => void;
+  game: LocalGameState;
+  onPlayQuiz: (quizId: string) => void;
+  onExitGame: () => void;
 }
 
 export function FinalReportView({
-  room,
-  onRestartLobby,
-  onLeaveRoom,
+  game,
+  onPlayQuiz,
+  onExitGame,
 }: FinalReportViewProps) {
-  const report = room.finalReport;
+  const report = game.finalReport;
   const [questionFilter, setQuestionFilter] = useState<'all' | 'review'>('all');
 
   useEffect(() => {
@@ -32,14 +34,19 @@ export function FinalReportView({
 
   if (!report) return null;
 
-  const me = report.rankings.find((p) => p.id === room.myPlayerId) || null;
+  const me = report.rankings.find((p) => p.isCurrentPlayer) || null;
   const top3 = report.rankings.slice(0, 3);
   const podiumOrder = [top3[1], top3[0], top3[2]].filter(Boolean);
 
+  const curQuizIdx = QUIZZES.findIndex((q) => q.id === report.quizId);
+  const nextQuiz =
+    curQuizIdx >= 0 && curQuizIdx + 1 < QUIZZES.length
+      ? QUIZZES[curQuizIdx + 1]
+      : null;
+
   const filteredQuestions = report.questionBreakdown.filter((q) => {
     if (questionFilter === 'all') return true;
-    if (!room.isHost && q.myIsCorrect === false) return true;
-    return q.classAccuracyPercent < 60;
+    return !q.myIsCorrect;
   });
 
   const handleDownloadCsv = () => {
@@ -75,7 +82,7 @@ export function FinalReportView({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `bao-cao-${report.quizId}-pin-${room.pin}.csv`;
+    a.download = `bao-cao-${report.quizId}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -86,14 +93,13 @@ export function FinalReportView({
       <div className="flex flex-wrap items-center justify-between gap-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
         <div>
           <p className="text-xs font-semibold text-indigo-600">
-            Báo cáo kết quả chi tiết · {report.difficulty} · Mã phòng {room.pin}
+            Báo cáo kết quả chi tiết · {report.difficulty}
           </p>
           <h1 className="font-display mt-1 text-2xl font-bold text-slate-900 sm:text-3xl">
             {report.quizTitle}
           </h1>
           <p className="mt-1 text-sm text-slate-600">
-            {report.rankings.length} học viên hoàn thành · {report.totalQuestions} câu hỏi ngữ
-            pháp &amp; từ vựng ăn uống
+            Hoàn thành {report.totalQuestions} câu hỏi ngữ pháp &amp; từ vựng ăn uống
           </p>
         </div>
 
@@ -107,20 +113,38 @@ export function FinalReportView({
             <span>Tải Báo Cáo CSV</span>
           </button>
 
-          {!room.isHost && (
+          <button
+            type="button"
+            onClick={() => onPlayQuiz(report.quizId)}
+            className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-2.5 text-sm font-semibold text-indigo-700 hover:bg-indigo-100 transition-colors"
+          >
+            <RotateCcw className="h-4 w-4" />
+            <span>Chơi lại bài này</span>
+          </button>
+
+          {nextQuiz && (
             <button
               type="button"
-              onClick={onLeaveRoom}
-              className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 transition-colors"
+              onClick={() => onPlayQuiz(nextQuiz.id)}
+              className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 transition-colors"
             >
-              <span>Về Trang Chủ</span>
+              <span>Lên {nextQuiz.difficulty}</span>
+              <ArrowRight className="h-4 w-4" />
             </button>
           )}
+
+          <button
+            type="button"
+            onClick={onExitGame}
+            className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 transition-colors"
+          >
+            <span>Về Trang Chủ</span>
+          </button>
         </div>
       </div>
 
-      {/* Personal Result Callout for Student */}
-      {!room.isHost && me && (
+      {/* Personal Result Callout */}
+      {me && (
         <div className="grid grid-cols-2 gap-4 rounded-2xl border border-indigo-200 bg-indigo-50/70 p-6 sm:grid-cols-4">
           <div>
             <span className="text-xs font-medium text-indigo-800">Thứ hạng của bạn</span>
@@ -156,7 +180,7 @@ export function FinalReportView({
           <div className="mb-6 flex items-center gap-2">
             <Trophy className="h-5 w-5 text-amber-500" />
             <h2 className="font-display text-xl font-bold text-slate-900">
-              Bục Vinh Danh Top 3 Học Viên Xuất Sắc
+              Bục Vinh Danh Top 3
             </h2>
           </div>
 
@@ -194,6 +218,7 @@ export function FinalReportView({
                   <div className="mb-2 text-4xl">{player.avatar}</div>
                   <h3 className="font-display text-lg font-bold text-slate-900">
                     {player.name}
+                    {player.isCurrentPlayer ? ' (Bạn)' : ''}
                   </h3>
                   <p className="font-mono-num mt-1 text-2xl font-bold text-indigo-700">
                     {player.score.toLocaleString('vi-VN')} đ
@@ -208,34 +233,12 @@ export function FinalReportView({
         </div>
       )}
 
-      {/* Host Next Round Controls */}
-      {room.isHost && (
-        <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-indigo-200 bg-white p-6 shadow-sm">
-          <div>
-            <h3 className="font-display text-lg font-bold text-slate-900">
-              Đưa Phòng {room.pin} về trạng thái chờ lượt mới
-            </h3>
-            <p className="text-sm text-slate-600">
-              Đặt lại điểm số của các học viên đang kết nối để sẵn sàng cho lượt thi tiếp theo.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => onRestartLobby(room.quizId)}
-            className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 transition-colors"
-          >
-            <RotateCcw className="h-4 w-4" />
-            <span>Mở Lại Phòng Chờ ({room.pin})</span>
-          </button>
-        </div>
-      )}
-
       {/* Full Student Ranking Table + Topic Breakdown */}
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
-        {/* Complete Student Ranking Table */}
+        {/* Complete Ranking Table */}
         <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm lg:col-span-7">
           <h2 className="font-display mb-4 text-xl font-bold text-slate-900">
-            Bảng Thứ Hạng Chi Tiết Từng Học Viên
+            Bảng Thứ Hạng Chi Tiết
           </h2>
 
           <div className="overflow-x-auto">
@@ -252,14 +255,14 @@ export function FinalReportView({
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {report.rankings.map((p) => {
-                  const isMe = p.id === room.myPlayerId;
+                  const isMe = p.isCurrentPlayer;
                   const pct = Math.round(
                     (p.correctCount / report.totalQuestions) * 100
                   );
                   return (
                     <tr
                       key={p.id}
-                      className={isMe ? 'bg-indigo-50/60 font-semibold' : ''}
+                      className={isMe ? 'bg-indigo-50/70 font-semibold' : ''}
                     >
                       <td className="font-mono-num py-3 pr-3 font-bold text-slate-700">
                         #{p.rank}
@@ -298,7 +301,7 @@ export function FinalReportView({
           <div className="mb-4 flex items-center gap-2">
             <BarChart3 className="h-5 w-5 text-indigo-600" />
             <h2 className="font-display text-xl font-bold text-slate-900">
-              Phân Tích Theo Chuyên Đề
+              Phân Tích Chuyên Đề Của Bạn
             </h2>
           </div>
           <p className="mb-5 text-xs text-slate-500">
@@ -306,32 +309,28 @@ export function FinalReportView({
           </p>
 
           <div className="space-y-4">
-            {report.topicStats.map((t) => {
-              const mine = report.myTopicStats?.find((m) => m.topic === t.topic);
-              return (
-                <div key={t.topic} className="space-y-1.5">
-                  <div className="flex items-center justify-between text-xs font-semibold">
-                    <span className="text-slate-800">{t.topic}</span>
-                    <span className="font-mono-num text-slate-600">
-                      Cả lớp: {t.accuracyPercent}%
-                      {mine ? ` · Bạn: ${mine.accuracyPercent}%` : ''}
-                    </span>
-                  </div>
-                  <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
-                    <div
-                      className={`h-full rounded-full ${
-                        t.accuracyPercent >= 75
-                          ? 'bg-emerald-600'
-                          : t.accuracyPercent >= 50
-                            ? 'bg-amber-500'
-                            : 'bg-rose-600'
-                      }`}
-                      style={{ width: `${t.accuracyPercent}%` }}
-                    />
-                  </div>
+            {report.myTopicStats.map((t) => (
+              <div key={t.topic} className="space-y-1.5">
+                <div className="flex items-center justify-between text-xs font-semibold">
+                  <span className="text-slate-800">{t.topic}</span>
+                  <span className="font-mono-num text-slate-600">
+                    {t.correctAttempts}/{t.totalAttempts} câu ({t.accuracyPercent}%)
+                  </span>
                 </div>
-              );
-            })}
+                <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
+                  <div
+                    className={`h-full rounded-full ${
+                      t.accuracyPercent >= 75
+                        ? 'bg-emerald-600'
+                        : t.accuracyPercent >= 50
+                          ? 'bg-amber-500'
+                          : 'bg-rose-600'
+                    }`}
+                    style={{ width: `${t.accuracyPercent}%` }}
+                  />
+                </div>
+              </div>
+            ))}
           </div>
         </div>
       </div>
@@ -344,7 +343,7 @@ export function FinalReportView({
               Chi Tiết Từng Câu Hỏi &amp; Giải Thích Ngữ Pháp
             </h2>
             <p className="text-sm text-slate-500">
-              Xem lại đáp án đúng, tỉ lệ làm đúng của cả lớp và lý do ngữ pháp chi tiết.
+              Xem lại đáp án đúng, lựa chọn của bạn và lý do ngữ pháp chi tiết.
             </p>
           </div>
 
@@ -369,21 +368,21 @@ export function FinalReportView({
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              Cần ôn lại
+              Câu làm sai ({report.questionBreakdown.filter((q) => !q.myIsCorrect).length})
             </button>
           </div>
         </div>
 
         {filteredQuestions.length === 0 ? (
           <p className="py-8 text-center text-sm text-slate-500">
-            Xuất sắc! Không có câu nào cần ôn lại trong bộ lọc này.
+            Xuất sắc! Bạn đã trả lời đúng tất cả các câu hỏi trong bài thi này.
           </p>
         ) : (
           <div className="space-y-4">
             {filteredQuestions.map((item) => {
               const correctLetter = OPTION_META[item.correctIndex].letter;
               const myLetter =
-                item.mySelectedIndex !== null && item.mySelectedIndex !== undefined
+                item.mySelectedIndex !== null
                   ? OPTION_META[item.mySelectedIndex].letter
                   : null;
 
@@ -399,32 +398,27 @@ export function FinalReportView({
                       <span>{item.topic}</span>
                     </div>
                     <div className="flex items-center gap-3">
-                      <span className="font-mono-num text-slate-600">
-                        Lớp đúng: {item.classAccuracyPercent}%
+                      <span
+                        className={`inline-flex items-center gap-1 ${
+                          item.myIsCorrect ? 'text-emerald-700' : 'text-rose-700'
+                        }`}
+                      >
+                        {item.myIsCorrect ? (
+                          <>
+                            <CheckCircle2 className="h-3.5 w-3.5" />
+                            <span>Chính xác (+{item.myPointsEarned} đ)</span>
+                          </>
+                        ) : (
+                          <>
+                            <XCircle className="h-3.5 w-3.5" />
+                            <span>
+                              {myLetter
+                                ? `Bạn chọn ${myLetter}`
+                                : 'Hết giờ chưa kịp chọn'}
+                            </span>
+                          </>
+                        )}
                       </span>
-                      {!room.isHost && item.myIsCorrect !== null && (
-                        <span
-                          className={`inline-flex items-center gap-1 ${
-                            item.myIsCorrect ? 'text-emerald-700' : 'text-rose-700'
-                          }`}
-                        >
-                          {item.myIsCorrect ? (
-                            <>
-                              <CheckCircle2 className="h-3.5 w-3.5" />
-                              <span>Bạn làm đúng (+{item.myPointsEarned} đ)</span>
-                            </>
-                          ) : (
-                            <>
-                              <XCircle className="h-3.5 w-3.5" />
-                              <span>
-                                {myLetter
-                                  ? `Bạn chọn ${myLetter}`
-                                  : 'Bạn chưa kịp chọn'}
-                              </span>
-                            </>
-                          )}
-                        </span>
-                      )}
                     </div>
                   </div>
 
