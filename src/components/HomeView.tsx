@@ -221,8 +221,8 @@ export function HomeView({
               3 Bài Kiểm Tra Từ Dễ Đến Khó
             </h2>
             <p className="max-w-2xl text-sm text-slate-600">
-              Bấm <strong>Chơi Ngay</strong> ở bất kỳ cấp độ nào để bắt đầu thi đấu, xem bảng xếp
-              hạng trực tiếp sau mỗi câu và nhận báo cáo phân tích chi tiết cuối lượt.
+              Bấm <strong>Chơi Ngay</strong> ở bất kỳ cấp độ nào để làm liên tục hết bài, sau đó
+              xem bảng xếp hạng và báo cáo phân tích chi tiết.
             </p>
           </div>
           <span className="text-xs font-medium text-slate-500">
@@ -449,11 +449,11 @@ export function HomeView({
               02
             </div>
             <h3 className="font-display text-base font-bold text-slate-900">
-              Trả lời nhanh nhận điểm thưởng
+              Làm bài liên tục &amp; tính điểm tốc độ
             </h3>
             <p className="mt-2 text-sm leading-relaxed text-slate-600">
-              Trả lời càng nhanh và giữ chuỗi đúng liên tiếp để cộng thêm điểm thưởng tốc độ và leo
-              hạng trực tiếp sau mỗi câu.
+              Hoàn thành liền mạch tất cả câu hỏi trong bài kiểm tra; trả lời nhanh và giữ chuỗi
+              đúng liên tiếp để tối đa điểm số.
             </p>
           </div>
           <div className="rounded-2xl border border-slate-200 bg-white p-6">
@@ -509,10 +509,8 @@ export function HomeView({
                   key={sq.id}
                   className="rounded-xl border border-slate-200 bg-slate-50/70 p-4"
                 >
-                  <div className="mb-1.5 flex items-center gap-2 text-xs font-semibold text-slate-500">
+                  <div className="mb-1.5 text-xs font-semibold text-slate-500">
                     <span>Câu {idx + 1}</span>
-                    <span aria-hidden="true">·</span>
-                    <span className="text-indigo-700">{sq.topic}</span>
                   </div>
                   <p className="font-display text-base font-semibold text-slate-900">
                     {sq.question}

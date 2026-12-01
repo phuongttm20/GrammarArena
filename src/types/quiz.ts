@@ -36,7 +36,6 @@ export interface QuizDefinition {
 export type GamePhase =
   | 'COUNTDOWN'
   | 'QUESTION'
-  | 'QUESTION_RESULT'
   | 'FINAL_REPORT';
 
 export interface RankedPlayer {
@@ -60,23 +59,17 @@ export interface ActiveQuestionPayload {
   total: number;
   id: string;
   question: string;
-  topic: GrammarTopic;
   options: [string, string, string, string];
   timeLimitSec: number;
   startedAt: number;
   endsAt: number;
 }
 
-export interface QuestionResultPayload {
-  index: number;
-  total: number;
-  question: string;
-  topic: GrammarTopic;
-  options: [string, string, string, string];
+export interface QuestionFeedbackPayload {
+  selectedIndex: number | null;
   correctIndex: number;
-  explanationVi: string;
-  optionCounts: [number, number, number, number];
-  totalAnswered: number;
+  isCorrect: boolean;
+  pointsEarned: number;
 }
 
 export interface TopicStat {
@@ -122,7 +115,7 @@ export interface LocalGameState {
   countdownEndsAt: number | null;
   players: RankedPlayer[];
   activeQuestion: ActiveQuestionPayload | null;
-  questionResult: QuestionResultPayload | null;
+  questionFeedback: QuestionFeedbackPayload | null;
   finalReport: FinalReportPayload | null;
   myPlayerId: string;
   mySelectedOption: number | null;

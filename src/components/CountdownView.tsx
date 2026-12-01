@@ -32,10 +32,10 @@ export function CountdownView({ game }: CountdownViewProps) {
   return (
     <section className="mx-auto flex min-h-[70vh] max-w-4xl flex-col items-center justify-center px-4 py-12 text-center">
       <p className="text-sm font-semibold text-indigo-600">
-        Câu hỏi {game.currentQuestionIndex + 1} / {game.totalQuestions} · {game.difficulty}
+        {game.quizTitle} · {game.totalQuestions} câu hỏi
       </p>
       <h2 className="font-display mt-2 text-2xl font-bold text-slate-900 sm:text-3xl">
-        Sẵn sàng tăng tốc!
+        Chuẩn bị bắt đầu!
       </h2>
 
       <motion.div
@@ -49,7 +49,7 @@ export function CountdownView({ game }: CountdownViewProps) {
       </motion.div>
 
       <p className="mt-6 text-sm text-slate-500">
-        Trả lời chính xác và nhanh nhất để nhận điểm thưởng tốc độ và chuỗi đúng!
+        Hoàn thành liên tục {game.totalQuestions} câu để xem bảng xếp hạng và báo cáo chi tiết.
       </p>
     </section>
   );

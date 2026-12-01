@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { CheckCircle2, Clock, Flame } from 'lucide-react';
+import { CheckCircle2, Clock, Flame, XCircle } from 'lucide-react';
 import type { LocalGameState } from '../types/quiz.ts';
 import { soundFX } from '../utils/sound.ts';
-import { OptionButton } from './OptionTile.tsx';
+import { OPTION_META, OptionButton } from './OptionTile.tsx';
 
 interface QuestionPlayViewProps {
   game: LocalGameState;
@@ -14,16 +14,17 @@ export function QuestionPlayView({
   onSubmitAnswer,
 }: QuestionPlayViewProps) {
   const q = game.activeQuestion;
+  const feedback = game.questionFeedback;
   const [remainingMs, setRemainingMs] = useState<number>(
     q ? Math.max(0, q.endsAt - Date.now()) : 0
   );
   const lastSecondTickRef = useRef<number | null>(null);
 
   const me = game.players.find((p) => p.id === game.myPlayerId) || null;
-  const hasAnswered = game.mySelectedOption !== null;
+  const hasAnswered = game.mySelectedOption !== null || feedback !== null;
 
   useEffect(() => {
-    if (!q) return;
+    if (!q || feedback) return;
     lastSecondTickRef.current = null;
 
     const tick = () => {
@@ -40,7 +41,7 @@ export function QuestionPlayView({
     tick();
     const interval = window.setInterval(tick, 100);
     return () => window.clearInterval(interval);
-  }, [q]);
+  }, [q, feedback]);
 
   useEffect(() => {
     if (!q || hasAnswered) return;
@@ -68,6 +69,7 @@ export function QuestionPlayView({
   const progressPct = Math.max(0, Math.min(100, (remainingMs / totalMs) * 100));
   const secondsDisplay = Math.ceil(remainingMs / 1000);
   const isUrgent = secondsDisplay <= 5;
+  const isLast = q.index + 1 >= q.total;
 
   const handleChoose = (optIdx: 0 | 1 | 2 | 3) => {
     if (hasAnswered || remainingMs <= 0) return;
@@ -77,20 +79,10 @@ export function QuestionPlayView({
 
   return (
     <section className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-8">
-      {/* Compact Game HUD */}
+      {/* Minimal HUD: Only Question Number + Score + Timer (no grammar/tense hints) */}
       <div className="mb-5 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white px-5 py-3.5 shadow-sm">
-        <div className="flex flex-wrap items-center gap-3 text-sm font-semibold text-slate-700">
-          <span className="font-mono-num text-slate-900">
-            Câu {q.index + 1}/{q.total}
-          </span>
-          <span aria-hidden="true" className="text-slate-300">
-            ·
-          </span>
-          <span className="text-indigo-700">{q.topic}</span>
-          <span aria-hidden="true" className="text-slate-300">
-            ·
-          </span>
-          <span className="text-slate-500">{game.difficulty}</span>
+        <div className="font-mono-num text-base font-bold text-slate-900">
+          Câu {q.index + 1}/{q.total}
         </div>
 
         <div className="flex items-center gap-5">
@@ -134,7 +126,7 @@ export function QuestionPlayView({
       {/* Question Card */}
       <div className="mb-6 rounded-2xl border border-slate-200 bg-white px-6 py-8 text-center shadow-sm sm:px-10 sm:py-10">
         <p className="mb-2 text-xs font-semibold text-slate-500">
-          Chọn đáp án đúng nhất để hoàn thành câu tiếng Anh sau:
+          Câu số {q.index + 1}
         </p>
         <h2 className="font-display text-2xl font-bold leading-snug text-slate-900 sm:text-3xl text-balance">
           {q.question}
@@ -146,6 +138,25 @@ export function QuestionPlayView({
         {q.options.map((opt, idx) => {
           const optIndex = idx as 0 | 1 | 2 | 3;
           const isSelected = game.mySelectedOption === optIndex;
+
+          let feedbackState: 'correct' | 'wrong' | 'dimmed' | undefined;
+          let rightSlot = isSelected ? (
+            <CheckCircle2 className="h-6 w-6 text-white" />
+          ) : undefined;
+
+          if (feedback) {
+            if (optIndex === feedback.correctIndex) {
+              feedbackState = 'correct';
+              rightSlot = <CheckCircle2 className="h-6 w-6 text-white" />;
+            } else if (optIndex === feedback.selectedIndex && !feedback.isCorrect) {
+              feedbackState = 'wrong';
+              rightSlot = <XCircle className="h-6 w-6 text-white" />;
+            } else {
+              feedbackState = 'dimmed';
+              rightSlot = undefined;
+            }
+          }
+
           return (
             <OptionButton
               key={optIndex}
@@ -153,28 +164,45 @@ export function QuestionPlayView({
               label={opt}
               selected={isSelected}
               disabled={hasAnswered || remainingMs <= 0}
+              feedbackState={feedbackState}
               onClick={() => handleChoose(optIndex)}
-              rightSlot={
-                isSelected ? (
-                  <CheckCircle2 className="h-6 w-6 text-white" />
-                ) : undefined
-              }
+              rightSlot={rightSlot}
             />
           );
         })}
       </div>
 
       <div className="mt-6 text-center">
-        {hasAnswered ? (
-          <div className="inline-flex items-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50 px-5 py-3 text-sm font-semibold text-indigo-800">
-            <CheckCircle2 className="h-5 w-5 text-indigo-600" />
-            <span>
-              Đã chọn đáp án {['A', 'B', 'C', 'D'][game.mySelectedOption ?? 0]} — Đang chấm điểm...
-            </span>
+        {feedback ? (
+          <div
+            className={`inline-flex items-center gap-2 rounded-xl border px-5 py-3 text-sm font-semibold ${
+              feedback.isCorrect
+                ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                : 'border-rose-200 bg-rose-50 text-rose-800'
+            }`}
+          >
+            {feedback.isCorrect ? (
+              <>
+                <CheckCircle2 className="h-5 w-5 text-emerald-600" />
+                <span>
+                  Chính xác! +{feedback.pointsEarned.toLocaleString('vi-VN')} đ ·{' '}
+                  {isLast ? 'Đang tổng kết bảng xếp hạng...' : 'Chuyển câu tiếp theo...'}
+                </span>
+              </>
+            ) : (
+              <>
+                <XCircle className="h-5 w-5 text-rose-600" />
+                <span>
+                  {feedback.selectedIndex === null ? 'Hết giờ' : 'Chưa chính xác'} — Đáp án
+                  đúng: {OPTION_META[feedback.correctIndex].letter} ·{' '}
+                  {isLast ? 'Đang tổng kết bảng xếp hạng...' : 'Chuyển câu tiếp theo...'}
+                </span>
+              </>
+            )}
           </div>
         ) : (
           <p className="text-xs text-slate-500">
-            Mẹo nhanh: Bạn có thể nhấn phím A, B, C, D hoặc 1, 2, 3, 4 để chọn đáp án tức thì.
+            Mẹo nhanh: Nhấn phím A, B, C, D hoặc 1, 2, 3, 4 để chọn đáp án tức thì.
           </p>
         )}
       </div>

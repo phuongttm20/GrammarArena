@@ -10,6 +10,7 @@ import type {
   SavedLeaderboardEntry,
   TopicStat,
 } from '../types/quiz.ts';
+import { soundFX } from '../utils/sound.ts';
 
 const STORAGE_KEY = 'grammar_arena_leaderboard_v1';
 
@@ -65,21 +66,17 @@ function buildBenchmarkAnswerForQuestion(
   return { isCorrect, selectedIndex, points, responseMs };
 }
 
-function computeBenchmarkStandingsUpTo(
-  quiz: QuizDefinition,
-  upToQuestionIdx: number
-): RankedPlayer[] {
+function computeBenchmarkFinalStandings(quiz: QuizDefinition): RankedPlayer[] {
+  const lastIdx = quiz.questions.length - 1;
   return CLASS_BENCHMARKS.map((profile) => {
     let score = 0;
     let streak = 0;
     let bestStreak = 0;
     let correctCount = 0;
-    let lastPointsDelta = 0;
-    let lastCorrect: boolean | null = null;
     let totalMs = 0;
     let count = 0;
 
-    for (let i = 0; i <= upToQuestionIdx; i += 1) {
+    for (let i = 0; i <= lastIdx; i += 1) {
       const res = buildBenchmarkAnswerForQuestion(profile, quiz, i);
       totalMs += res.responseMs;
       count += 1;
@@ -88,19 +85,10 @@ function computeBenchmarkStandingsUpTo(
         streak += 1;
         if (streak > bestStreak) bestStreak = streak;
         const streakBonus = Math.min(300, Math.max(0, streak - 1) * 75);
-        const earned = res.points + streakBonus;
-        score += earned;
+        score += res.points + streakBonus;
         correctCount += 1;
-        if (i === upToQuestionIdx) {
-          lastPointsDelta = earned;
-          lastCorrect = true;
-        }
       } else {
         streak = 0;
-        if (i === upToQuestionIdx) {
-          lastPointsDelta = 0;
-          lastCorrect = false;
-        }
       }
     }
 
@@ -112,8 +100,8 @@ function computeBenchmarkStandingsUpTo(
       streak,
       bestStreak,
       correctCount,
-      lastPointsDelta,
-      lastCorrect,
+      lastPointsDelta: 0,
+      lastCorrect: null,
       rank: 1,
       avgResponseMs: count > 0 ? Math.round(totalMs / count) : 0,
       isCurrentPlayer: false,
@@ -228,172 +216,6 @@ export function useLocalQuizGame() {
     []
   );
 
-  const revealQuestionResult = useCallback(
-    (qIdx: number) => {
-      clearTimer();
-      const quiz = quizRef.current;
-      if (!quiz) return;
-      const q = quiz.questions[qIdx];
-      if (!q) return;
-
-      let myAns = answersRef.current.get(qIdx);
-      if (!myAns) {
-        streakRef.current = 0;
-        myAns = {
-          selectedIndex: null,
-          isCorrect: false,
-          pointsEarned: 0,
-          responseMs: null,
-        };
-        answersRef.current.set(qIdx, myAns);
-      }
-
-      const optionCounts: [number, number, number, number] = [0, 0, 0, 0];
-      let totalAnswered = 0;
-
-      if (myAns.selectedIndex !== null) {
-        optionCounts[myAns.selectedIndex] += 1;
-        totalAnswered += 1;
-      }
-
-      for (const bm of CLASS_BENCHMARKS) {
-        const res = buildBenchmarkAnswerForQuestion(bm, quiz, qIdx);
-        optionCounts[res.selectedIndex] += 1;
-        totalAnswered += 1;
-      }
-
-      const me = buildCurrentPlayerSnapshot(myAns.pointsEarned, myAns.isCorrect);
-      const benchmarks = computeBenchmarkStandingsUpTo(quiz, qIdx);
-      const rankedPlayers = sortAndRank([me, ...benchmarks]);
-
-      setGameState({
-        quizId: quiz.id,
-        quizTitle: quiz.title,
-        difficulty: quiz.difficulty,
-        phase: 'QUESTION_RESULT',
-        currentQuestionIndex: qIdx,
-        totalQuestions: quiz.questions.length,
-        countdownEndsAt: null,
-        players: rankedPlayers,
-        activeQuestion: null,
-        questionResult: {
-          index: qIdx,
-          total: quiz.questions.length,
-          question: q.question,
-          topic: q.topic,
-          options: q.options,
-          correctIndex: q.correctIndex,
-          explanationVi: q.explanationVi,
-          optionCounts,
-          totalAnswered,
-        },
-        finalReport: null,
-        myPlayerId: playerInfoRef.current.id,
-        mySelectedOption: myAns.selectedIndex,
-      });
-    },
-    [buildCurrentPlayerSnapshot, clearTimer]
-  );
-
-  const beginQuestion = useCallback(
-    (qIdx: number) => {
-      clearTimer();
-      const quiz = quizRef.current;
-      if (!quiz) return;
-      const q = quiz.questions[qIdx];
-      if (!q) return;
-
-      const now = Date.now();
-      const endsAt = now + q.timeLimitSec * 1000;
-      questionStartRef.current = now;
-
-      const me = buildCurrentPlayerSnapshot(0, null);
-      const benchmarks =
-        qIdx > 0
-          ? computeBenchmarkStandingsUpTo(quiz, qIdx - 1)
-          : CLASS_BENCHMARKS.map((b) => ({
-              id: b.id,
-              name: b.name,
-              avatar: b.avatar,
-              score: 0,
-              streak: 0,
-              bestStreak: 0,
-              correctCount: 0,
-              lastPointsDelta: 0,
-              lastCorrect: null,
-              rank: 1,
-              avgResponseMs: 0,
-              isCurrentPlayer: false,
-              isBenchmark: true,
-            }));
-
-      setGameState({
-        quizId: quiz.id,
-        quizTitle: quiz.title,
-        difficulty: quiz.difficulty,
-        phase: 'QUESTION',
-        currentQuestionIndex: qIdx,
-        totalQuestions: quiz.questions.length,
-        countdownEndsAt: null,
-        players: sortAndRank([me, ...benchmarks]),
-        activeQuestion: {
-          index: qIdx,
-          total: quiz.questions.length,
-          id: q.id,
-          question: q.question,
-          topic: q.topic,
-          options: q.options,
-          timeLimitSec: q.timeLimitSec,
-          startedAt: now,
-          endsAt,
-        },
-        questionResult: null,
-        finalReport: null,
-        myPlayerId: playerInfoRef.current.id,
-        mySelectedOption: null,
-      });
-
-      timerRef.current = window.setTimeout(() => {
-        revealQuestionResult(qIdx);
-      }, q.timeLimitSec * 1000);
-    },
-    [buildCurrentPlayerSnapshot, clearTimer, revealQuestionResult]
-  );
-
-  const startCountdown = useCallback(
-    (qIdx: number) => {
-      clearTimer();
-      const quiz = quizRef.current;
-      if (!quiz) return;
-
-      const countdownEndsAt = Date.now() + 2600;
-      const me = buildCurrentPlayerSnapshot(0, null);
-      const benchmarks =
-        qIdx > 0 ? computeBenchmarkStandingsUpTo(quiz, qIdx - 1) : [];
-
-      setGameState({
-        quizId: quiz.id,
-        quizTitle: quiz.title,
-        difficulty: quiz.difficulty,
-        phase: 'COUNTDOWN',
-        currentQuestionIndex: qIdx,
-        totalQuestions: quiz.questions.length,
-        countdownEndsAt,
-        players: sortAndRank([me, ...benchmarks]),
-        activeQuestion: null,
-        questionResult: null,
-        finalReport: null,
-        myPlayerId: playerInfoRef.current.id,
-        mySelectedOption: null,
-      });
-
-      timerRef.current = window.setTimeout(() => {
-        beginQuestion(qIdx);
-      }, 2600);
-    },
-    [beginQuestion, buildCurrentPlayerSnapshot, clearTimer]
-  );
-
   const finishGame = useCallback(() => {
     clearTimer();
     const quiz = quizRef.current;
@@ -401,7 +223,7 @@ export function useLocalQuizGame() {
 
     const lastIdx = quiz.questions.length - 1;
     const me = buildCurrentPlayerSnapshot(0, null);
-    const benchmarks = computeBenchmarkStandingsUpTo(quiz, lastIdx);
+    const benchmarks = computeBenchmarkFinalStandings(quiz);
     const rankings = sortAndRank([me, ...benchmarks]);
 
     const topicMap = new Map<GrammarTopic, { total: number; correct: number }>();
@@ -496,15 +318,160 @@ export function useLocalQuizGame() {
       countdownEndsAt: null,
       players: rankings,
       activeQuestion: null,
-      questionResult: null,
+      questionFeedback: null,
       finalReport: report,
       myPlayerId: playerInfoRef.current.id,
       mySelectedOption: null,
     });
   }, [buildCurrentPlayerSnapshot, clearTimer]);
 
+  const beginQuestionRef = useRef<(qIdx: number) => void>(() => {});
+
+  const handleQuestionTimeoutOrAdvance = useCallback(
+    (qIdx: number, selectedIndex: number | null) => {
+      clearTimer();
+      const quiz = quizRef.current;
+      if (!quiz) return;
+      const q = quiz.questions[qIdx];
+      if (!q) return;
+
+      let pointsEarned = 0;
+      let isCorrect = false;
+
+      if (selectedIndex === null) {
+        streakRef.current = 0;
+        answersRef.current.set(qIdx, {
+          selectedIndex: null,
+          isCorrect: false,
+          pointsEarned: 0,
+          responseMs: null,
+        });
+        soundFX.playWrong();
+      } else {
+        const totalMs = Math.max(1000, q.timeLimitSec * 1000);
+        const elapsedMs = Math.max(
+          0,
+          Math.min(totalMs, Date.now() - questionStartRef.current)
+        );
+        const remainingMs = Math.max(0, totalMs - elapsedMs);
+        isCorrect = selectedIndex === q.correctIndex;
+
+        if (isCorrect) {
+          const speedRatio = remainingMs / totalMs;
+          const basePoints = Math.round(500 + 500 * speedRatio);
+          streakRef.current += 1;
+          if (streakRef.current > bestStreakRef.current) {
+            bestStreakRef.current = streakRef.current;
+          }
+          const streakBonus = Math.min(300, Math.max(0, streakRef.current - 1) * 75);
+          pointsEarned = basePoints + streakBonus;
+          scoreRef.current += pointsEarned;
+          correctCountRef.current += 1;
+          soundFX.playCorrect();
+        } else {
+          streakRef.current = 0;
+          soundFX.playWrong();
+        }
+
+        totalResponseMsRef.current += elapsedMs;
+        answeredCountRef.current += 1;
+
+        answersRef.current.set(qIdx, {
+          selectedIndex,
+          isCorrect,
+          pointsEarned,
+          responseMs: elapsedMs,
+        });
+      }
+
+      const me = buildCurrentPlayerSnapshot(pointsEarned, isCorrect);
+      setGameState((prev) =>
+        prev
+          ? {
+              ...prev,
+              players: [me],
+              mySelectedOption: selectedIndex,
+              questionFeedback: {
+                selectedIndex,
+                correctIndex: q.correctIndex,
+                isCorrect,
+                pointsEarned,
+              },
+            }
+          : prev
+      );
+
+      // Brief visual feedback then automatically advance to next question or final ranking
+      timerRef.current = window.setTimeout(() => {
+        const nextIdx = qIdx + 1;
+        if (nextIdx >= quiz.questions.length) {
+          finishGame();
+        } else {
+          beginQuestionRef.current(nextIdx);
+        }
+      }, 900);
+    },
+    [buildCurrentPlayerSnapshot, clearTimer, finishGame]
+  );
+
+  const beginQuestion = useCallback(
+    (qIdx: number) => {
+      clearTimer();
+      const quiz = quizRef.current;
+      if (!quiz) return;
+      const q = quiz.questions[qIdx];
+      if (!q) {
+        finishGame();
+        return;
+      }
+
+      const now = Date.now();
+      const endsAt = now + q.timeLimitSec * 1000;
+      questionStartRef.current = now;
+      const me = buildCurrentPlayerSnapshot(0, null);
+
+      setGameState({
+        quizId: quiz.id,
+        quizTitle: quiz.title,
+        difficulty: quiz.difficulty,
+        phase: 'QUESTION',
+        currentQuestionIndex: qIdx,
+        totalQuestions: quiz.questions.length,
+        countdownEndsAt: null,
+        players: [me],
+        activeQuestion: {
+          index: qIdx,
+          total: quiz.questions.length,
+          id: q.id,
+          question: q.question,
+          options: q.options,
+          timeLimitSec: q.timeLimitSec,
+          startedAt: now,
+          endsAt,
+        },
+        questionFeedback: null,
+        finalReport: null,
+        myPlayerId: playerInfoRef.current.id,
+        mySelectedOption: null,
+      });
+
+      timerRef.current = window.setTimeout(() => {
+        handleQuestionTimeoutOrAdvance(qIdx, null);
+      }, q.timeLimitSec * 1000);
+    },
+    [
+      buildCurrentPlayerSnapshot,
+      clearTimer,
+      finishGame,
+      handleQuestionTimeoutOrAdvance,
+    ]
+  );
+
+  beginQuestionRef.current = beginQuestion;
+
   const startQuiz = useCallback(
     (quizId: string, playerName: string, avatar: string) => {
+      clearTimer();
       const quiz = QUIZZES.find((q) => q.id === quizId) || QUIZZES[0];
       quizRef.current = quiz;
       playerInfoRef.current = {
@@ -520,77 +487,39 @@ export function useLocalQuizGame() {
       totalResponseMsRef.current = 0;
       answeredCountRef.current = 0;
 
-      startCountdown(0);
+      const countdownEndsAt = Date.now() + 2400;
+      const me = buildCurrentPlayerSnapshot(0, null);
+
+      setGameState({
+        quizId: quiz.id,
+        quizTitle: quiz.title,
+        difficulty: quiz.difficulty,
+        phase: 'COUNTDOWN',
+        currentQuestionIndex: 0,
+        totalQuestions: quiz.questions.length,
+        countdownEndsAt,
+        players: [me],
+        activeQuestion: null,
+        questionFeedback: null,
+        finalReport: null,
+        myPlayerId: playerInfoRef.current.id,
+        mySelectedOption: null,
+      });
+
+      timerRef.current = window.setTimeout(() => {
+        beginQuestion(0);
+      }, 2400);
     },
-    [startCountdown]
+    [beginQuestion, buildCurrentPlayerSnapshot, clearTimer]
   );
 
   const submitAnswer = useCallback(
     (questionIndex: number, optionIndex: number) => {
-      const quiz = quizRef.current;
-      if (!quiz) return;
-      const q = quiz.questions[questionIndex];
-      if (!q || answersRef.current.has(questionIndex)) return;
-
-      const totalMs = Math.max(1000, q.timeLimitSec * 1000);
-      const elapsedMs = Math.max(0, Math.min(totalMs, Date.now() - questionStartRef.current));
-      const remainingMs = Math.max(0, totalMs - elapsedMs);
-
-      const isCorrect = optionIndex === q.correctIndex;
-      let pointsEarned = 0;
-
-      if (isCorrect) {
-        const speedRatio = remainingMs / totalMs;
-        const basePoints = Math.round(500 + 500 * speedRatio);
-        streakRef.current += 1;
-        if (streakRef.current > bestStreakRef.current) {
-          bestStreakRef.current = streakRef.current;
-        }
-        const streakBonus = Math.min(300, Math.max(0, streakRef.current - 1) * 75);
-        pointsEarned = basePoints + streakBonus;
-        scoreRef.current += pointsEarned;
-        correctCountRef.current += 1;
-      } else {
-        streakRef.current = 0;
-      }
-
-      totalResponseMsRef.current += elapsedMs;
-      answeredCountRef.current += 1;
-
-      answersRef.current.set(questionIndex, {
-        selectedIndex: optionIndex,
-        isCorrect,
-        pointsEarned,
-        responseMs: elapsedMs,
-      });
-
-      setGameState((prev) =>
-        prev
-          ? {
-              ...prev,
-              mySelectedOption: optionIndex,
-            }
-          : prev
-      );
-
-      clearTimer();
-      timerRef.current = window.setTimeout(() => {
-        revealQuestionResult(questionIndex);
-      }, 320);
+      if (answersRef.current.has(questionIndex)) return;
+      handleQuestionTimeoutOrAdvance(questionIndex, optionIndex);
     },
-    [clearTimer, revealQuestionResult]
+    [handleQuestionTimeoutOrAdvance]
   );
-
-  const nextQuestion = useCallback(() => {
-    const quiz = quizRef.current;
-    if (!quiz || !gameState) return;
-    const nextIdx = gameState.currentQuestionIndex + 1;
-    if (nextIdx >= quiz.questions.length) {
-      finishGame();
-    } else {
-      startCountdown(nextIdx);
-    }
-  }, [finishGame, gameState, startCountdown]);
 
   const exitGame = useCallback(() => {
     clearTimer();
@@ -608,7 +537,6 @@ export function useLocalQuizGame() {
     history,
     startQuiz,
     submitAnswer,
-    nextQuestion,
     exitGame,
     resetHistory,
   };

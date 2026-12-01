@@ -4,7 +4,6 @@ import { FinalReportView } from './components/FinalReportView.tsx';
 import { HomeView } from './components/HomeView.tsx';
 import { Navbar } from './components/Navbar.tsx';
 import { QuestionPlayView } from './components/QuestionPlayView.tsx';
-import { QuestionResultView } from './components/QuestionResultView.tsx';
 import { useLocalQuizGame } from './hooks/useLocalQuizGame.ts';
 import { soundFX } from './utils/sound.ts';
 
@@ -14,7 +13,6 @@ export default function App() {
     history,
     startQuiz,
     submitAnswer,
-    nextQuestion,
     exitGame,
     resetHistory,
   } = useLocalQuizGame();
@@ -74,13 +72,6 @@ export default function App() {
           <QuestionPlayView
             game={gameState}
             onSubmitAnswer={submitAnswer}
-          />
-        )}
-
-        {gameState?.phase === 'QUESTION_RESULT' && (
-          <QuestionResultView
-            game={gameState}
-            onNextQuestion={nextQuestion}
           />
         )}
 
