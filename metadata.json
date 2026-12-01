@@ -1,0 +1,6 @@
+{
+  "name": "GrammarArena — Đấu Trường Trắc Nghiệm Tiếng Anh",
+  "description": "Nền tảng trắc nghiệm tiếng Anh trực tiếp phong cách Kahoot với 3 cấp độ ngữ pháp và từ vựng ăn uống, bảng xếp hạng trực tiếp và báo cáo kết quả chi tiết.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
