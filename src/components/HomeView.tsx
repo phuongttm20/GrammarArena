@@ -1,11 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
   BookOpen,
-  Check,
   Clock,
   Eye,
   Play,
+  SlidersHorizontal,
   Trophy,
   Users,
   X,
@@ -18,17 +18,20 @@ import type {
 
 const AVATARS = ['🎓', '🦊', '🐼', '🦁', '🥐', '☕', '🍕', '🍓'];
 
+const PRESET_PIN_BY_QUIZ: Record<string, string> = {
+  'basic-1': '100001',
+  'intermediate-2': '200002',
+  'advanced-3': '300003',
+};
+
 interface HomeViewProps {
   openRooms: OpenRoomInfo[];
   initialPin: string;
   busy: boolean;
   errorMsg: string | null;
   onJoinRoom: (pin: string, name: string, avatar: string) => void;
-  onCreateRoom: (quizId: string, hostName: string) => void;
+  onEnterHostRoom: (pin: string) => void;
   onClearError: () => void;
-  showCreateModal: boolean;
-  onCloseCreateModal: () => void;
-  onOpenCreateModal: () => void;
 }
 
 function SafeImage({
@@ -74,31 +77,25 @@ export function HomeView({
   busy,
   errorMsg,
   onJoinRoom,
-  onCreateRoom,
+  onEnterHostRoom,
   onClearError,
-  showCreateModal,
-  onCloseCreateModal,
-  onOpenCreateModal,
 }: HomeViewProps) {
   const [quizzes, setQuizzes] = useState<QuizSummary[]>([]);
   const [matches, setMatches] = useState<HistoricalMatchRecord[]>([]);
   const [loadingQuizzes, setLoadingQuizzes] = useState(true);
 
-  const [pin, setPin] = useState(initialPin);
+  const [pin, setPin] = useState(initialPin || '100001');
   const [playerName, setPlayerName] = useState('');
   const [avatar, setAvatar] = useState(AVATARS[0]);
-
-  const [hostName, setHostName] = useState('Giáo viên');
-  const [selectedQuizId, setSelectedQuizId] = useState('basic-1');
   const [previewQuiz, setPreviewQuiz] = useState<QuizSummary | null>(null);
+
+  const nameInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (initialPin) {
       setPin(initialPin);
-    } else if (!pin && openRooms.length > 0) {
-      setPin(openRooms[0].pin);
     }
-  }, [initialPin, openRooms, pin]);
+  }, [initialPin]);
 
   useEffect(() => {
     let active = true;
@@ -117,7 +114,7 @@ export function HomeView({
           setMatches(lData.matches || []);
         }
       } catch {
-        // Silent fetch retry handled on user reload
+        // Silent fetch retry handled on reload
       } finally {
         if (active) setLoadingQuizzes(false);
       }
@@ -134,11 +131,21 @@ export function HomeView({
     onJoinRoom(pin.trim(), playerName.trim(), avatar);
   };
 
-  const handleHostCreateSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSelectRoomForPlay = (roomPin: string) => {
+    setPin(roomPin);
     onClearError();
-    onCreateRoom(selectedQuizId, hostName.trim() || 'Giáo viên');
-    onCloseCreateModal();
+    const el = document.getElementById('quick-play');
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+    window.setTimeout(() => {
+      nameInputRef.current?.focus();
+    }, 250);
+  };
+
+  const getRoomForQuiz = (quizId: string): OpenRoomInfo | undefined => {
+    const presetPin = PRESET_PIN_BY_QUIZ[quizId];
+    return openRooms.find((r) => r.quizId === quizId || r.pin === presetPin);
   };
 
   return (
@@ -153,15 +160,15 @@ export function HomeView({
           <div className="flex flex-col justify-between gap-8 lg:col-span-6">
             <div className="space-y-4">
               <p className="text-sm font-semibold text-indigo-600">
-                Trắc nghiệm tiếng Anh trực tiếp · Bảng xếp hạng thời gian thực
+                3 phòng thi có sẵn · Bảng xếp hạng trực tiếp
               </p>
               <h1 className="font-display text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl lg:text-5xl text-balance leading-[1.15]">
                 Đấu trường ngữ pháp &amp; từ vựng ẩm thực cho cả lớp
               </h1>
               <p className="max-w-xl text-base leading-relaxed text-slate-600">
-                Luyện phản xạ các thì Hiện tại đơn, Hiện tại tiếp diễn, Hiện tại hoàn thành,
-                Quá khứ đơn, Quá khứ tiếp diễn, Tương lai đơn, Đại từ sở hữu và Từ vựng ăn uống.
-                Học viên vào phòng nhanh và cùng thi đấu ngay khi chủ phòng bấm Bắt đầu.
+                Hệ thống đã chuẩn bị sẵn 3 phòng thi từ Cơ bản đến Nâng cao về các thì Hiện tại
+                đơn, Hiện tại tiếp diễn, Hiện tại hoàn thành, Quá khứ đơn, Quá khứ tiếp diễn,
+                Tương lai đơn, Đại từ sở hữu và Từ vựng ăn uống.
               </p>
             </div>
 
@@ -170,77 +177,111 @@ export function HomeView({
               <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h2 className="font-display text-lg font-bold text-slate-900">
-                    Chơi Ngay — Tham Gia Nhanh
+                    Chơi Ngay — Chọn Phòng Có Sẵn
                   </h2>
                   <p className="text-xs text-slate-500">
-                    Nhập mã PIN phòng hoặc chọn phòng đang mở bên dưới
+                    Chọn 1 trong 3 phòng dưới đây, nhập tên và chờ chủ phòng bấm Bắt đầu
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={onOpenCreateModal}
-                  className="cursor-pointer text-xs font-semibold text-indigo-600 hover:text-indigo-700 hover:underline underline-offset-4 whitespace-nowrap shrink-0"
-                >
-                  Chủ phòng: Mở phòng mới →
-                </button>
               </div>
 
-              {/* Live Open Rooms Picker */}
-              {openRooms.length > 0 && (
-                <div className="mb-4 space-y-2">
-                  <span className="block text-xs font-medium text-slate-600">
-                    Phòng đang mở chờ bắt đầu ({openRooms.length}):
-                  </span>
-                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                    {openRooms.slice(0, 4).map((room) => {
-                      const isSelected = pin === room.pin;
-                      return (
-                        <button
-                          key={room.pin}
-                          type="button"
-                          onClick={() => {
-                            setPin(room.pin);
-                            onClearError();
-                          }}
-                          className={`cursor-pointer rounded-xl border px-3.5 py-2.5 text-left transition-all ${
-                            isSelected
-                              ? 'border-indigo-600 bg-indigo-50/70 ring-1 ring-indigo-600'
-                              : 'border-slate-200 bg-white hover:border-slate-300'
-                          }`}
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="font-mono-num text-sm font-bold text-indigo-700">
-                              PIN {room.pin}
-                            </span>
-                            <span className="text-xs font-medium text-slate-500 tabular-nums">
-                              {room.playerCount} học viên
-                            </span>
-                          </div>
-                          <p className="mt-0.5 truncate text-xs font-medium text-slate-700">
-                            {room.difficulty} · {room.quizTitle}
-                          </p>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
+              {/* 3 Preset Rooms Selector */}
+              <div className="mb-4 grid grid-cols-1 gap-2 sm:grid-cols-3">
+                {(openRooms.length > 0
+                  ? openRooms
+                  : [
+                      {
+                        pin: '100001',
+                        levelNumber: 1 as const,
+                        quizId: 'basic-1',
+                        quizTitle: 'Bài 1: Cơ bản',
+                        difficulty: 'Cơ bản' as const,
+                        hostName: 'Chủ phòng',
+                        phase: 'LOBBY' as const,
+                        playerCount: 0,
+                        hostConnected: false,
+                        createdAt: 0,
+                      },
+                      {
+                        pin: '200002',
+                        levelNumber: 2 as const,
+                        quizId: 'intermediate-2',
+                        quizTitle: 'Bài 2: Trung cấp',
+                        difficulty: 'Trung cấp' as const,
+                        hostName: 'Chủ phòng',
+                        phase: 'LOBBY' as const,
+                        playerCount: 0,
+                        hostConnected: false,
+                        createdAt: 0,
+                      },
+                      {
+                        pin: '300003',
+                        levelNumber: 3 as const,
+                        quizId: 'advanced-3',
+                        quizTitle: 'Bài 3: Nâng cao',
+                        difficulty: 'Nâng cao' as const,
+                        hostName: 'Chủ phòng',
+                        phase: 'LOBBY' as const,
+                        playerCount: 0,
+                        hostConnected: false,
+                        createdAt: 0,
+                      },
+                    ]
+                ).map((room) => {
+                  const isSelected = pin === room.pin;
+                  const isLobby = room.phase === 'LOBBY';
+                  return (
+                    <button
+                      key={room.pin}
+                      type="button"
+                      onClick={() => {
+                        setPin(room.pin);
+                        onClearError();
+                      }}
+                      className={`cursor-pointer rounded-xl border px-3 py-2.5 text-left transition-all ${
+                        isSelected
+                          ? 'border-indigo-600 bg-indigo-50/80 ring-1 ring-indigo-600'
+                          : 'border-slate-200 bg-white hover:border-slate-300'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="font-mono-num text-xs font-bold text-indigo-700">
+                          {room.pin}
+                        </span>
+                        <span className="text-[11px] font-medium text-slate-500 tabular-nums">
+                          {room.playerCount} người
+                        </span>
+                      </div>
+                      <p className="mt-0.5 text-xs font-bold text-slate-900">
+                        Phòng {room.levelNumber} · {room.difficulty}
+                      </p>
+                      <p
+                        className={`mt-0.5 text-[11px] font-medium ${
+                          isLobby ? 'text-emerald-700' : 'text-amber-700'
+                        }`}
+                      >
+                        {isLobby ? 'Đang chờ bắt đầu' : 'Đang thi đấu'}
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
 
               <form onSubmit={handleQuickJoinSubmit} className="space-y-4">
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-12">
-                  <div className="sm:col-span-5">
+                  <div className="sm:col-span-4">
                     <label
                       htmlFor="quick-pin"
                       className="mb-1 block text-xs font-semibold text-slate-700"
                     >
-                      Mã PIN phòng
+                      Mã phòng
                     </label>
                     <input
                       id="quick-pin"
                       type="text"
                       inputMode="numeric"
                       maxLength={6}
-                      placeholder="VD: 482910"
+                      placeholder="100001"
                       value={pin}
                       onChange={(e) => {
                         setPin(e.target.value.replace(/[^0-9]/g, ''));
@@ -250,7 +291,7 @@ export function HomeView({
                       className="font-mono-num w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base font-bold tracking-widest text-slate-900 placeholder:font-sans placeholder:text-sm placeholder:font-normal placeholder:tracking-normal placeholder:text-slate-400 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-600/20"
                     />
                   </div>
-                  <div className="sm:col-span-7">
+                  <div className="sm:col-span-8">
                     <label
                       htmlFor="quick-name"
                       className="mb-1 block text-xs font-semibold text-slate-700"
@@ -258,6 +299,7 @@ export function HomeView({
                       Tên học viên
                     </label>
                     <input
+                      ref={nameInputRef}
                       id="quick-name"
                       type="text"
                       maxLength={22}
@@ -273,7 +315,7 @@ export function HomeView({
                   </div>
                 </div>
 
-                {/* Avatar picker */}
+                {/* Avatar picker + Join/Host actions */}
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="flex items-center gap-1.5">
                     <span className="mr-1 text-xs font-medium text-slate-600">
@@ -296,14 +338,26 @@ export function HomeView({
                     ))}
                   </div>
 
-                  <button
-                    type="submit"
-                    disabled={busy || !pin || !playerName.trim()}
-                    className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50 transition-all whitespace-nowrap shrink-0"
-                  >
-                    <Play className="h-4 w-4 fill-current" />
-                    <span>{busy ? 'Đang vào phòng...' : 'Vào Phòng Chơi Ngay'}</span>
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={busy || !pin}
+                      onClick={() => onEnterHostRoom(pin.trim())}
+                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
+                    >
+                      <SlidersHorizontal className="h-3.5 w-3.5" />
+                      <span>Chủ phòng điều khiển</span>
+                    </button>
+
+                    <button
+                      type="submit"
+                      disabled={busy || !pin || !playerName.trim()}
+                      className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50 transition-all whitespace-nowrap shrink-0"
+                    >
+                      <Play className="h-4 w-4 fill-current" />
+                      <span>{busy ? 'Đang vào phòng...' : 'Vào Phòng Chơi Ngay'}</span>
+                    </button>
+                  </div>
                 </div>
 
                 {errorMsg && (
@@ -332,16 +386,16 @@ export function HomeView({
         </div>
       </section>
 
-      {/* 3 Progressive Quizzes Section */}
+      {/* 3 Pre-configured Quiz Rooms Section */}
       <section id="quizzes" className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8">
         <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
           <div className="space-y-1.5">
             <h2 className="font-display text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
-              Kho 3 Bài Kiểm Tra Từ Dễ Đến Khó
+              3 Phòng Thi Có Sẵn Từ Dễ Đến Khó
             </h2>
             <p className="max-w-2xl text-sm text-slate-600">
-              Chọn một cấp độ để mở phòng thi cho cả lớp. Chủ phòng toàn quyền bấm Bắt đầu để mọi
-              học viên cùng thi đấu đồng bộ.
+              Cả 3 phòng đều được cài sẵn bộ đề chuẩn. Học viên chọn phòng để vào ngay, còn chủ
+              web vào chế độ điều khiển để bấm Bắt đầu cho mọi người chơi cùng lúc.
             </p>
           </div>
           <span className="text-xs font-medium text-slate-500">
@@ -360,72 +414,99 @@ export function HomeView({
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
-            {quizzes.map((quiz) => (
-              <article
-                key={quiz.id}
-                className="flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition-shadow hover:shadow-md"
-              >
-                <div className="aspect-[4/3] w-full overflow-hidden border-b border-slate-100 bg-slate-100">
-                  <SafeImage
-                    src={quiz.imageUrl}
-                    alt={quiz.title}
-                    fallbackTitle={quiz.title}
-                    className="h-full w-full object-cover"
-                  />
-                </div>
+            {quizzes.map((quiz) => {
+              const liveRoom = getRoomForQuiz(quiz.id);
+              const roomPin = liveRoom?.pin || PRESET_PIN_BY_QUIZ[quiz.id] || '100001';
+              const playerCount = liveRoom?.playerCount ?? 0;
+              const isLobby = !liveRoom || liveRoom.phase === 'LOBBY';
 
-                <div className="flex flex-1 flex-col justify-between p-6">
-                  <div>
-                    {/* Clean unboxed metadata per Zero-Pill rule */}
-                    <div className="mb-2 flex flex-wrap items-center gap-2 text-xs font-semibold text-indigo-600">
-                      <span>Cấp độ {quiz.levelNumber}</span>
-                      <span aria-hidden="true">·</span>
-                      <span>{quiz.difficulty}</span>
-                      <span aria-hidden="true">·</span>
-                      <span className="tabular-nums">{quiz.questionCount} câu hỏi</span>
-                      <span aria-hidden="true">·</span>
-                      <span className="tabular-nums">{quiz.defaultTimeSec} giây/câu</span>
-                    </div>
+              return (
+                <article
+                  key={quiz.id}
+                  className="flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition-shadow hover:shadow-md"
+                >
+                  <div className="aspect-[4/3] w-full overflow-hidden border-b border-slate-100 bg-slate-100">
+                    <SafeImage
+                      src={quiz.imageUrl}
+                      alt={quiz.title}
+                      fallbackTitle={quiz.title}
+                      className="h-full w-full object-cover"
+                    />
+                  </div>
 
-                    <h3 className="font-display text-lg font-bold text-slate-900 leading-snug">
-                      {quiz.title}
-                    </h3>
-                    <p className="mt-2 text-sm leading-relaxed text-slate-600">
-                      {quiz.description}
-                    </p>
+                  <div className="flex flex-1 flex-col justify-between p-6">
+                    <div>
+                      <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs font-semibold">
+                        <span className="font-mono-num text-indigo-700">
+                          Phòng {quiz.levelNumber} · Mã {roomPin}
+                        </span>
+                        <span
+                          className={`tabular-nums ${
+                            isLobby ? 'text-emerald-700' : 'text-amber-700'
+                          }`}
+                        >
+                          {isLobby ? 'Sẵn sàng' : 'Đang thi'} · {playerCount} học viên
+                        </span>
+                      </div>
 
-                    <div className="mt-4 border-t border-slate-100 pt-3">
-                      <span className="block text-xs font-semibold text-slate-700">
-                        Chuyên đề bao gồm:
-                      </span>
-                      <p className="mt-1 text-xs leading-relaxed text-slate-500">
-                        {quiz.topicsSummary.join(' · ')}
+                      <div className="mb-2 flex flex-wrap items-center gap-2 text-xs font-medium text-slate-500">
+                        <span>{quiz.difficulty}</span>
+                        <span aria-hidden="true">·</span>
+                        <span className="tabular-nums">{quiz.questionCount} câu hỏi</span>
+                        <span aria-hidden="true">·</span>
+                        <span className="tabular-nums">{quiz.defaultTimeSec} giây/câu</span>
+                      </div>
+
+                      <h3 className="font-display text-lg font-bold text-slate-900 leading-snug">
+                        {quiz.title}
+                      </h3>
+                      <p className="mt-2 text-sm leading-relaxed text-slate-600">
+                        {quiz.description}
                       </p>
+
+                      <div className="mt-4 border-t border-slate-100 pt-3">
+                        <span className="block text-xs font-semibold text-slate-700">
+                          Chuyên đề bao gồm:
+                        </span>
+                        <p className="mt-1 text-xs leading-relaxed text-slate-500">
+                          {quiz.topicsSummary.join(' · ')}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="mt-6 space-y-2">
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => handleSelectRoomForPlay(roomPin)}
+                          className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 transition-colors whitespace-nowrap"
+                        >
+                          <span>Tham gia chơi</span>
+                          <ArrowRight className="h-4 w-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setPreviewQuiz(quiz)}
+                          className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0"
+                        >
+                          <Eye className="h-4 w-4" />
+                          <span>Xem đề</span>
+                        </button>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => onEnterHostRoom(roomPin)}
+                        disabled={busy}
+                        className="inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-100 disabled:opacity-50 transition-colors"
+                      >
+                        <SlidersHorizontal className="h-3.5 w-3.5" />
+                        <span>Vào điều khiển phòng {roomPin} (Chủ web bấm Bắt đầu)</span>
+                      </button>
                     </div>
                   </div>
-
-                  <div className="mt-6 flex items-center gap-2.5">
-                    <button
-                      type="button"
-                      onClick={() => onCreateRoom(quiz.id, hostName || 'Giáo viên')}
-                      disabled={busy}
-                      className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-50 transition-colors whitespace-nowrap"
-                    >
-                      <span>Mở phòng (Chủ web)</span>
-                      <ArrowRight className="h-4 w-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setPreviewQuiz(quiz)}
-                      className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0"
-                    >
-                      <Eye className="h-4 w-4" />
-                      <span>Xem đề</span>
-                    </button>
-                  </div>
-                </div>
-              </article>
-            ))}
+                </article>
+              );
+            })}
           </div>
         )}
       </section>
@@ -442,7 +523,7 @@ export function HomeView({
                 Bảng Xếp Hạng Các Lượt Chơi Gần Đây
               </h2>
               <p className="mt-1 text-sm text-slate-600">
-                Lưu lại thành tích thực tế từ các phòng thi đã hoàn thành trên hệ thống.
+                Lưu lại thành tích thực tế từ 3 phòng thi sau mỗi lượt hoàn thành.
               </p>
             </div>
           </div>
@@ -454,8 +535,8 @@ export function HomeView({
                 Chưa có lượt thi đấu nào hoàn tất
               </h3>
               <p className="mx-auto mt-1 max-w-md text-sm text-slate-500">
-                Chủ phòng hãy chọn một bài kiểm tra ở trên để mở phòng thi đầu tiên, mời học viên
-                tham gia và xem bảng vàng xuất hiện tại đây.
+                Hãy vào một trong 3 phòng có sẵn ở trên, mời học viên tham gia và bấm Bắt đầu để
+                xem bảng vàng xuất hiện tại đây.
               </p>
             </div>
           ) : (
@@ -470,7 +551,7 @@ export function HomeView({
                       <div className="flex items-center gap-2 text-xs font-medium text-slate-500">
                         <span>{m.difficulty}</span>
                         <span aria-hidden="true">·</span>
-                        <span className="font-mono-num">PIN {m.pin}</span>
+                        <span className="font-mono-num">Phòng {m.pin}</span>
                         <span aria-hidden="true">·</span>
                         <span className="tabular-nums">{m.playerCount} học viên</span>
                       </div>
@@ -523,11 +604,11 @@ export function HomeView({
               01
             </div>
             <h3 className="font-display text-base font-bold text-slate-900">
-              Chủ phòng chọn đề &amp; mở phòng
+              3 phòng thi luôn sẵn sàng
             </h3>
             <p className="mt-2 text-sm leading-relaxed text-slate-600">
-              Chọn 1 trong 3 cấp độ (Cơ bản, Trung cấp, Nâng cao) để tạo mã PIN 6 số và đường dẫn
-              chia sẻ nhanh cho học viên.
+              Phòng 100001 (Cơ bản), Phòng 200002 (Trung cấp) và Phòng 300003 (Nâng cao) đã nạp
+              sẵn bộ đề, không cần thao tác tạo phòng thủ công.
             </p>
           </div>
           <div className="rounded-2xl border border-slate-200 bg-white p-6">
@@ -535,11 +616,11 @@ export function HomeView({
               02
             </div>
             <h3 className="font-display text-base font-bold text-slate-900">
-              Học viên vào nhanh &amp; chờ đồng bộ
+              Học viên vào nhanh &amp; chủ web bấm Bắt đầu
             </h3>
             <p className="mt-2 text-sm leading-relaxed text-slate-600">
-              Học viên nhập mã PIN và tên tại module Chơi Ngay trên trang chủ. Mọi người chỉ bắt
-              đầu khi chủ phòng bấm nút Bắt Đầu.
+              Học viên chọn phòng và nhập tên ngay tại trang chủ. Chủ web mở bảng điều khiển phòng
+              tương ứng để bấm Bắt đầu cho mọi người thi đấu cùng lúc.
             </p>
           </div>
           <div className="rounded-2xl border border-slate-200 bg-white p-6">
@@ -557,108 +638,6 @@ export function HomeView({
         </div>
       </section>
 
-      {/* Host Create Room Modal */}
-      {showCreateModal && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="create-room-title"
-        >
-          <div className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
-            <div className="mb-4 flex items-center justify-between">
-              <h3
-                id="create-room-title"
-                className="font-display text-xl font-bold text-slate-900"
-              >
-                Tạo Phòng Thi Mới (Chủ Web)
-              </h3>
-              <button
-                type="button"
-                onClick={onCloseCreateModal}
-                className="cursor-pointer rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-                aria-label="Đóng"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            <form onSubmit={handleHostCreateSubmit} className="space-y-4">
-              <div>
-                <label
-                  htmlFor="host-name-input"
-                  className="mb-1 block text-xs font-semibold text-slate-700"
-                >
-                  Tên giáo viên / chủ phòng
-                </label>
-                <input
-                  id="host-name-input"
-                  type="text"
-                  maxLength={24}
-                  value={hostName}
-                  onChange={(e) => setHostName(e.target.value)}
-                  placeholder="VD: Cô Phương / Thầy Minh"
-                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm font-medium text-slate-900 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-600/20"
-                />
-              </div>
-
-              <div>
-                <span className="mb-2 block text-xs font-semibold text-slate-700">
-                  Chọn bài kiểm tra:
-                </span>
-                <div className="space-y-2">
-                  {quizzes.map((q) => (
-                    <button
-                      key={q.id}
-                      type="button"
-                      onClick={() => setSelectedQuizId(q.id)}
-                      className={`flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl border p-3.5 text-left transition-all ${
-                        selectedQuizId === q.id
-                          ? 'border-indigo-600 bg-indigo-50/70 ring-1 ring-indigo-600'
-                          : 'border-slate-200 hover:border-slate-300'
-                      }`}
-                    >
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2 text-xs font-semibold text-indigo-700">
-                          <span>Cấp độ {q.levelNumber}</span>
-                          <span aria-hidden="true">·</span>
-                          <span>{q.difficulty}</span>
-                          <span aria-hidden="true">·</span>
-                          <span>{q.questionCount} câu</span>
-                        </div>
-                        <p className="mt-0.5 truncate text-sm font-bold text-slate-900">
-                          {q.title}
-                        </p>
-                      </div>
-                      {selectedQuizId === q.id && (
-                        <Check className="h-5 w-5 shrink-0 text-indigo-600" />
-                      )}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="flex items-center justify-end gap-3 pt-2">
-                <button
-                  type="button"
-                  onClick={onCloseCreateModal}
-                  className="cursor-pointer rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
-                >
-                  Hủy
-                </button>
-                <button
-                  type="submit"
-                  disabled={busy}
-                  className="cursor-pointer rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
-                >
-                  {busy ? 'Đang tạo...' : 'Tạo Phòng & Lấy Mã PIN'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
       {/* Quiz Question Preview Modal */}
       {previewQuiz && (
         <div
@@ -671,7 +650,8 @@ export function HomeView({
             <div className="mb-4 flex items-start justify-between gap-4 border-b border-slate-100 pb-4">
               <div>
                 <p className="text-xs font-semibold text-indigo-600">
-                  Xem trước 3 câu mẫu · {previewQuiz.difficulty} · {previewQuiz.questionCount} câu
+                  Xem trước 3 câu mẫu · Phòng{' '}
+                  {PRESET_PIN_BY_QUIZ[previewQuiz.id] || '100001'} · {previewQuiz.difficulty}
                 </p>
                 <h3
                   id="preview-quiz-title"
@@ -721,25 +701,26 @@ export function HomeView({
               ))}
             </div>
 
-            <div className="mt-6 flex items-center justify-between gap-4 border-t border-slate-100 pt-4">
+            <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-slate-100 pt-4">
               <div className="flex items-center gap-4 text-xs text-slate-500">
                 <span className="inline-flex items-center gap-1">
                   <Clock className="h-3.5 w-3.5" /> {previewQuiz.defaultTimeSec}s / câu
                 </span>
                 <span className="inline-flex items-center gap-1">
-                  <Users className="h-3.5 w-3.5" /> Chơi đồng loạt qua PIN
+                  <Users className="h-3.5 w-3.5" /> Mã phòng{' '}
+                  {PRESET_PIN_BY_QUIZ[previewQuiz.id] || '100001'}
                 </span>
               </div>
               <button
                 type="button"
                 onClick={() => {
-                  const id = previewQuiz.id;
+                  const targetPin = PRESET_PIN_BY_QUIZ[previewQuiz.id] || '100001';
                   setPreviewQuiz(null);
-                  onCreateRoom(id, hostName || 'Giáo viên');
+                  handleSelectRoomForPlay(targetPin);
                 }}
                 className="cursor-pointer rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700"
               >
-                Mở Phòng Bài Này Ngay
+                Chọn Phòng Này Để Chơi
               </button>
             </div>
           </div>

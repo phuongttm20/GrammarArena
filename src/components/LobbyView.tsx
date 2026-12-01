@@ -1,20 +1,17 @@
 import { useState } from 'react';
 import { Check, Copy, Lock, Play, Users } from 'lucide-react';
-import { QUIZZES } from '../data/quizzes.ts';
 import type { PublicRoomState } from '../types/quiz.ts';
 
 interface LobbyViewProps {
   room: PublicRoomState;
   errorMsg: string | null;
   onStartGame: () => void;
-  onSwitchQuiz: (quizId: string) => void;
 }
 
 export function LobbyView({
   room,
   errorMsg,
   onStartGame,
-  onSwitchQuiz,
 }: LobbyViewProps) {
   const [copied, setCopied] = useState(false);
 
@@ -78,25 +75,9 @@ export function LobbyView({
 
             {room.isHost ? (
               <div className="mt-6 space-y-4">
-                <div>
-                  <label
-                    htmlFor="lobby-quiz-select"
-                    className="mb-1.5 block text-xs font-semibold text-slate-700"
-                  >
-                    Đổi bộ đề trước khi bắt đầu:
-                  </label>
-                  <select
-                    id="lobby-quiz-select"
-                    value={room.quizId}
-                    onChange={(e) => onSwitchQuiz(e.target.value)}
-                    className="w-full cursor-pointer rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-medium text-slate-900 focus:border-indigo-600 focus:outline-none"
-                  >
-                    {QUIZZES.map((q) => (
-                      <option key={q.id} value={q.id}>
-                        {q.difficulty} — {q.title} ({q.questions.length} câu)
-                      </option>
-                    ))}
-                  </select>
+                <div className="rounded-xl border border-slate-200 bg-[#F8FAFC] p-3.5 text-xs text-slate-600">
+                  Bạn đang điều khiển <strong>Phòng {room.pin}</strong> ({room.difficulty}).
+                  Mọi học viên sẽ chỉ bắt đầu thi đấu đồng loạt khi bạn bấm nút bên dưới.
                 </div>
 
                 <button

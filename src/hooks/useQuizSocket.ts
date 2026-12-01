@@ -161,11 +161,11 @@ export function useQuizSocket() {
     };
   }, [connect]);
 
-  const createRoom = useCallback(
-    (quizId: string, hostName: string) => {
+  const enterHostRoom = useCallback(
+    (pin: string, hostName = 'Chủ phòng') => {
       setBusy(true);
       setErrorMsg(null);
-      const ok = sendMessage({ type: 'host:create_room', quizId, hostName });
+      const ok = sendMessage({ type: 'host:enter_room', pin, hostName });
       if (!ok) setBusy(false);
     },
     [sendMessage]
@@ -272,7 +272,7 @@ export function useQuizSocket() {
     openRooms,
     errorMsg,
     busy,
-    createRoom,
+    enterHostRoom,
     joinRoom,
     switchQuiz,
     startGame,

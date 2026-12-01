@@ -70,6 +70,39 @@ const rooms = new Map<string, ServerRoom>();
 const lobbySubscribers = new Set<WebSocket>();
 const recentMatches: HistoricalMatchRecord[] = [];
 
+const PRESET_ROOM_PINS: Record<string, string> = {
+  'basic-1': '100001',
+  'intermediate-2': '200002',
+  'advanced-3': '300003',
+};
+
+function initPresetRooms() {
+  const now = Date.now();
+  for (const quiz of QUIZZES) {
+    const pin = PRESET_ROOM_PINS[quiz.id] || generatePin();
+    rooms.set(pin, {
+      pin,
+      hostToken: generateToken(),
+      hostName: 'Chủ phòng',
+      hostWs: null,
+      quiz,
+      phase: 'LOBBY',
+      currentQuestionIndex: 0,
+      countdownEndsAt: null,
+      questionStartedAt: null,
+      questionEndsAt: null,
+      players: new Map(),
+      questionResult: null,
+      finalReport: null,
+      createdAt: now,
+      updatedAt: now,
+      phaseTimer: null,
+    });
+  }
+}
+
+initPresetRooms();
+
 function safeEqualHex(a: unknown, b: string): boolean {
   if (typeof a !== 'string' || a.length !== b.length) return false;
   try {
@@ -125,19 +158,20 @@ function getQuizSummaries(): QuizSummary[] {
 function getOpenRoomsList(): OpenRoomInfo[] {
   const list: OpenRoomInfo[] = [];
   for (const room of rooms.values()) {
-    if (room.phase === 'LOBBY') {
-      list.push({
-        pin: room.pin,
-        quizId: room.quiz.id,
-        quizTitle: room.quiz.title,
-        difficulty: room.quiz.difficulty,
-        hostName: room.hostName,
-        playerCount: room.players.size,
-        createdAt: room.createdAt,
-      });
-    }
+    list.push({
+      pin: room.pin,
+      levelNumber: room.quiz.levelNumber,
+      quizId: room.quiz.id,
+      quizTitle: room.quiz.title,
+      difficulty: room.quiz.difficulty,
+      hostName: room.hostName,
+      phase: room.phase,
+      playerCount: room.players.size,
+      hostConnected: Boolean(room.hostWs && room.hostWs.readyState === WebSocket.OPEN),
+      createdAt: room.createdAt,
+    });
   }
-  list.sort((a, b) => b.createdAt - a.createdAt);
+  list.sort((a, b) => a.levelNumber - b.levelNumber);
   return list;
 }
 
@@ -499,12 +533,13 @@ function finishGame(room: ServerRoom) {
   broadcastRoomState(room);
 }
 
-// Cleanup stale rooms every 10 minutes
+// Keep preset rooms alive permanently; only clean up non-preset stale rooms if any
 setInterval(() => {
   const cutoff = Date.now() - 2 * 60 * 60 * 1000;
+  const presetPins = new Set(Object.values(PRESET_ROOM_PINS));
   let removed = false;
   for (const [pin, room] of rooms.entries()) {
-    if (room.updatedAt < cutoff) {
+    if (!presetPins.has(pin) && room.updatedAt < cutoff) {
       clearRoomTimer(room);
       rooms.delete(pin);
       removed = true;
@@ -588,33 +623,29 @@ async function bootstrap() {
         return;
       }
 
-      if (type === 'host:create_room') {
-        const quiz = findQuizById(msg.quizId) || QUIZZES[0];
-        const hostName = sanitizeText(msg.hostName, 24) || 'Giáo viên / Chủ phòng';
-        const pin = generatePin();
-        const hostToken = generateToken();
-        const now = Date.now();
+      if (type === 'host:enter_room') {
+        const pin = sanitizeText(msg.pin, 10);
+        const room = rooms.get(pin);
+        if (!room) {
+          sendJson(ws, { type: 'error', message: `Không tìm thấy phòng mã ${pin}.` });
+          return;
+        }
+        if (room.hostWs && room.hostWs.readyState === WebSocket.OPEN && room.hostWs !== ws) {
+          sendJson(ws, {
+            type: 'error',
+            message: 'Phòng này đang có chủ phòng điều khiển trực tiếp.',
+          });
+          return;
+        }
 
-        const room: ServerRoom = {
-          pin,
-          hostToken,
-          hostName,
-          hostWs: ws,
-          quiz,
-          phase: 'LOBBY',
-          currentQuestionIndex: 0,
-          countdownEndsAt: null,
-          questionStartedAt: null,
-          questionEndsAt: null,
-          players: new Map(),
-          questionResult: null,
-          finalReport: null,
-          createdAt: now,
-          updatedAt: now,
-          phaseTimer: null,
-        };
+        const hostName = sanitizeText(msg.hostName, 24);
+        if (hostName) {
+          room.hostName = hostName;
+        }
+        room.hostToken = generateToken();
+        room.hostWs = ws;
+        room.updatedAt = Date.now();
 
-        rooms.set(pin, room);
         attachedPin = pin;
         attachedRole = 'host';
         attachedPlayerId = null;
@@ -622,7 +653,7 @@ async function bootstrap() {
         sendJson(ws, {
           type: 'room:created',
           pin,
-          hostToken,
+          hostToken: room.hostToken,
           state: buildPublicRoomState(room, 'host', null),
         });
         broadcastOpenRooms();
@@ -971,6 +1002,12 @@ async function bootstrap() {
             broadcastRoomState(room);
             broadcastOpenRooms();
           }
+        } else if (attachedPin && attachedRole === 'host') {
+          const room = rooms.get(attachedPin);
+          if (room && room.hostWs === ws) {
+            room.hostWs = null;
+            broadcastOpenRooms();
+          }
         }
         attachedPin = null;
         attachedRole = null;
@@ -988,12 +1025,14 @@ async function bootstrap() {
             player.connected = false;
             player.ws = null;
             broadcastRoomState(room);
+            broadcastOpenRooms();
           }
         }
       } else if (attachedPin && attachedRole === 'host') {
         const room = rooms.get(attachedPin);
         if (room && room.hostWs === ws) {
           room.hostWs = null;
+          broadcastOpenRooms();
         }
       }
     });

@@ -8,7 +8,6 @@ import {
   Trophy,
   XCircle,
 } from 'lucide-react';
-import { QUIZZES } from '../data/quizzes.ts';
 import type { PublicRoomState } from '../types/quiz.ts';
 import { soundFX } from '../utils/sound.ts';
 import { OPTION_META } from './OptionTile.tsx';
@@ -26,13 +25,6 @@ export function FinalReportView({
 }: FinalReportViewProps) {
   const report = room.finalReport;
   const [questionFilter, setQuestionFilter] = useState<'all' | 'review'>('all');
-  const [nextQuizId, setNextQuizId] = useState<string>(() => {
-    const curIdx = QUIZZES.findIndex((q) => q.id === room.quizId);
-    if (curIdx >= 0 && curIdx + 1 < QUIZZES.length) {
-      return QUIZZES[curIdx + 1].id;
-    }
-    return room.quizId;
-  });
 
   useEffect(() => {
     soundFX.playFanfare();
@@ -221,34 +213,20 @@ export function FinalReportView({
         <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-indigo-200 bg-white p-6 shadow-sm">
           <div>
             <h3 className="font-display text-lg font-bold text-slate-900">
-              Tổ chức lượt chơi tiếp theo cho cả phòng
+              Đưa Phòng {room.pin} về trạng thái chờ lượt mới
             </h3>
             <p className="text-sm text-slate-600">
-              Giữ nguyên học viên đang kết nối và chuyển sang cấp độ khó hơn hoặc chơi lại bài này.
+              Đặt lại điểm số của các học viên đang kết nối để sẵn sàng cho lượt thi tiếp theo.
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-3">
-            <select
-              value={nextQuizId}
-              onChange={(e) => setNextQuizId(e.target.value)}
-              aria-label="Chọn bài kiểm tra tiếp theo"
-              className="cursor-pointer rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-medium text-slate-900"
-            >
-              {QUIZZES.map((q) => (
-                <option key={q.id} value={q.id}>
-                  {q.difficulty} — {q.title}
-                </option>
-              ))}
-            </select>
-            <button
-              type="button"
-              onClick={() => onRestartLobby(nextQuizId)}
-              className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 transition-colors"
-            >
-              <RotateCcw className="h-4 w-4" />
-              <span>Mở Phòng Chơi Lượt Mới</span>
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => onRestartLobby(room.quizId)}
+            className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 transition-colors"
+          >
+            <RotateCcw className="h-4 w-4" />
+            <span>Mở Lại Phòng Chờ ({room.pin})</span>
+          </button>
         </div>
       )}
 

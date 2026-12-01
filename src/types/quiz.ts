@@ -166,11 +166,14 @@ export interface PublicRoomState {
 
 export interface OpenRoomInfo {
   pin: string;
+  levelNumber: 1 | 2 | 3;
   quizId: string;
   quizTitle: string;
   difficulty: QuizDifficulty;
   hostName: string;
+  phase: RoomPhase;
   playerCount: number;
+  hostConnected: boolean;
   createdAt: number;
 }
 

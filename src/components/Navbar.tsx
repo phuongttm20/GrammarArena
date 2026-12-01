@@ -4,7 +4,6 @@ interface NavbarProps {
   inRoom: boolean;
   muted: boolean;
   onToggleMute: () => void;
-  onCreateRoomClick: () => void;
   onLeaveRoomClick: () => void;
   onNavigateSection: (sectionId: string) => void;
 }
@@ -13,7 +12,6 @@ export function Navbar({
   inRoom,
   muted,
   onToggleMute,
-  onCreateRoomClick,
   onLeaveRoomClick,
   onNavigateSection,
 }: NavbarProps) {
@@ -44,7 +42,7 @@ export function Navbar({
               onClick={() => onNavigateSection('quizzes')}
               className="cursor-pointer hover:text-slate-900 hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
             >
-              Kho bài thi
+              3 phòng có sẵn
             </button>
             <button
               type="button"
@@ -80,10 +78,10 @@ export function Navbar({
           {!inRoom ? (
             <button
               type="button"
-              onClick={onCreateRoomClick}
+              onClick={() => onNavigateSection('quick-play')}
               className="cursor-pointer rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-700 active:scale-[0.98] transition-all whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
             >
-              Chủ phòng: Tạo game
+              Vào chơi ngay
             </button>
           ) : (
             <button

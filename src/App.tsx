@@ -16,9 +16,8 @@ export default function App() {
     openRooms,
     errorMsg,
     busy,
-    createRoom,
+    enterHostRoom,
     joinRoom,
-    switchQuiz,
     startGame,
     submitAnswer,
     endQuestionEarly,
@@ -29,7 +28,6 @@ export default function App() {
   } = useQuizSocket();
 
   const [muted, setMuted] = useState(false);
-  const [showCreateModal, setShowCreateModal] = useState(false);
 
   const initialPin = useMemo(() => {
     if (typeof window === 'undefined') return '';
@@ -63,7 +61,6 @@ export default function App() {
         inRoom={Boolean(roomState)}
         muted={muted}
         onToggleMute={handleToggleMute}
-        onCreateRoomClick={() => setShowCreateModal(true)}
         onLeaveRoomClick={leaveRoom}
         onNavigateSection={handleNavigateSection}
       />
@@ -82,11 +79,8 @@ export default function App() {
             busy={busy}
             errorMsg={errorMsg}
             onJoinRoom={joinRoom}
-            onCreateRoom={createRoom}
+            onEnterHostRoom={(pin) => enterHostRoom(pin)}
             onClearError={clearError}
-            showCreateModal={showCreateModal}
-            onCloseCreateModal={() => setShowCreateModal(false)}
-            onOpenCreateModal={() => setShowCreateModal(true)}
           />
         )}
 
@@ -95,7 +89,6 @@ export default function App() {
             room={roomState}
             errorMsg={errorMsg}
             onStartGame={startGame}
-            onSwitchQuiz={switchQuiz}
           />
         )}
 
